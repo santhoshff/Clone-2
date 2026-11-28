@@ -1371,6 +1371,8 @@ function prefsView(){
     ${set('clock','#33292a','Crossfade','Overlap the end of one track with the next',sw(S.crossfade),'data-act="toggle" data-v="crossfade" aria-checked="'+S.crossfade+'"')}
     <div class="group-h">Accounts</div>
     ${set('person','#1f3641','Last.fm scrobbling','Send what you play to your Last.fm profile',sw(S.scrobble),'data-act="toggle" data-v="scrobble" aria-checked="'+S.scrobble+'"')}
+      ${window.evaUpdate?`<button class="set" data-s="check for updates software update version" data-act="checkupd"><span class="tile t1">${ic('dock')}</span><span class="tx"><b>Check for updates</b><span>Version ${evaUpdate.version()}</span></span>${ic('chev')}</button>`:''}
+      ${window.evaAuth?(evaAuth.user()?`<button class="set" data-s="account sign out log out ${(evaAuth.user().name||'').toLowerCase()}" data-act="signout"><span class="tile t1">${ic('auto')}</span><span class="tx"><b>${evaAuth.user().name}</b><span>Signed in as ${evaAuth.user().email} \u00b7 your library and settings are saved to your account \u00b7 tap to sign out</span></span></button>`:`<button class="set" data-s="account sign in log in sign up create account save data cloud" data-act="signin"><span class="tile t1">${ic('auto')}</span><span class="tx"><b>Sign in</b><span>Optional. Sign in to save your library and settings to your account</span></span>${ic('chev')}</button>`):''}
     </div>`;
 }
 
@@ -1399,8 +1401,6 @@ function appearanceView(){
   <div class="gut" id="setlist" style="padding-top:18px">
     <section data-grp>
       ${window.evaX?evaX.rows():''}
-      ${window.evaUpdate?`<button class="set" data-s="check for updates software update version" data-act="checkupd"><span class="tile t1">${ic('dock')}</span><span class="tx"><b>Check for updates</b><span>Version ${evaUpdate.version()}</span></span>${ic('chev')}</button>`:''}
-      ${window.evaAuth?(evaAuth.user()?`<button class="set" data-s="account sign out log out ${(evaAuth.user().name||'').toLowerCase()}" data-act="signout"><span class="tile t1">${ic('auto')}</span><span class="tx"><b>${evaAuth.user().name}</b><span>Signed in as ${evaAuth.user().email} \u00b7 your library and settings are saved to your account \u00b7 tap to sign out</span></span></button>`:`<button class="set" data-s="account sign in log in sign up create account save data cloud" data-act="signin"><span class="tile t1">${ic('auto')}</span><span class="tx"><b>Sign in</b><span>Optional. Sign in to save your library and settings to your account</span></span>${ic('chev')}</button>`):''}
       <div class="set col" data-s="theme system default light dark"><span class="tile t1">${ic('auto')}</span><span class="tx"><b>Theme</b><span>Choose system default, light, or dark</span></span><div class="seg" role="radiogroup" aria-label="Theme">${seg}</div></div>
       <div class="set col" data-s="app icon logo badge default pure white obsidian black eva"><span class="tile t1">${ic('dock')}</span><span class="tx"><b>App Icon</b><span>${ICONNAMES[S.appIcon][1]}</span></span><div class="icons" role="radiogroup" aria-label="App icon">${['default','white','black'].map(k=>`<button class="ico ${S.appIcon===k?'on':''}" role="radio" aria-checked="${S.appIcon===k}" data-act="appicon" data-v="${k}">${logoBadge(k,true)}<span>${ICONNAMES[k][0]}</span></button>`).join('')}</div></div>
       ${tg('signature','sparkle','t3','Eva Signature Theme','Bespoke logo palette • Charcoal &amp; white')}
