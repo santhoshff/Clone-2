@@ -477,7 +477,12 @@ input[type=range]::-moz-range-thumb{width:6px;height:36px;border-radius:3px;back
 .vcard .vinfo em{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:rgba(255,255,255,.18);padding:3px 8px;border-radius:99px}
 .vcard .vinfo b{display:block;margin-top:8px;font-size:19px;line-height:1.15;font-weight:650;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .vcard .vinfo span{display:block;margin-top:3px;font-size:14px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.vhint{text-align:center;font-size:12.5px;opacity:.55;margin-top:-18px}
+.vfoot{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:-22px;padding:0 16px}
+.vhint{font-size:12.5px;opacity:.55}
+.vref{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:99px;background:var(--s2);color:var(--acc);font-size:13.5px;font-weight:600}
+.vref:active{transform:scale(.97)}
+.vref.spin svg{animation:vspin .8s linear infinite}
+@keyframes vspin{to{transform:rotate(360deg)}}
 </style>
 
 <div id="app" aria-label="Eva Music">
@@ -982,30 +987,54 @@ async function loadTrending(){
 }
 
 /* ---------- trending card stack (Tamil 50% · Hindi 25% · Malayalam 25%) ---------- */
-const VIRAL_PLAN = [['ta',6,['Tamil trending songs 2026','Tamil viral hit songs 2026','latest Tamil hit songs']],['hi',3,['Hindi trending songs 2026','Hindi viral songs 2026']],['ml',3,['Malayalam trending songs 2026','Malayalam viral hit songs 2026']]];
+const VIRAL_PLAN = [
+  ['ta',6,['Tamil trending songs 2026','Tamil viral hit songs 2026','latest Tamil hit songs','new Tamil songs this week','Tamil love songs 2026','Tamil kuthu songs 2026','Anirudh latest songs','Tamil melody hits 2026','Tamil reels viral songs','new Tamil movie songs 2026','Tamil mass songs 2026','Sai Abhyankkar songs']],
+  ['hi',3,['Hindi trending songs 2026','Hindi viral songs 2026','new Hindi songs this week','Bollywood latest songs 2026','Hindi love songs 2026','Hindi reels viral songs','Arijit Singh latest songs','Punjabi Hindi party hits 2026']],
+  ['ml',3,['Malayalam trending songs 2026','Malayalam viral hit songs 2026','new Malayalam songs this week','Malayalam love songs 2026','Malayalam film songs 2026','Malayalam reels viral songs','Malayalam melody hits 2026','Vidyasagar Malayalam']]];
 const VIRAL_TAG = {ta:'Tamil', hi:'Hindi', ml:'Malayalam'};
-async function loadViral(){
+// The list renews every morning at 5 AM, or any time with the refresh button.
+const vperiod = () => new Date(Date.now() - 5*36e5).toDateString();
+let vBusy = false;
+async function loadViral(force){
   let cached = null; try { cached = JSON.parse(localStorage.getItem('evc.viral')||'null'); } catch(e){}
-  const fresh = cached && Date.now() - cached.t < 6*36e5 && cached.items && cached.items.length >= 8;
-  if (cached && cached.items) applyViral(cached.items);
-  if (fresh) return;
-  const picked = {}, seen = new Set();
+  const fresh = !force && cached && cached.p === vperiod() && cached.items && cached.items.length >= 8;
+  if (!force && cached && cached.items) applyViral(cached.items);
+  if (fresh) return true;
+  let seenList = []; try { seenList = JSON.parse(localStorage.getItem('evc.vseen')||'[]'); } catch(e){}
+  const seenSet = new Set(seenList);
+  let rot = 0; try { rot = (+localStorage.getItem('evc.vrot')||0) + 1; localStorage.setItem('evc.vrot', String(rot)); } catch(e){}
+  const picked = {}, used = new Set();
   await Promise.all(VIRAL_PLAN.map(async ([lang, n, qs])=>{
-    const out = [];
-    for (const q of qs){
-      if (out.length >= n) break;
-      try { const r = await api('/api/search?type=song&q='+encodeURIComponent(q)); for (const x of (r.results||[])){ if (out.length >= n) break; if (x.coverUrl && x.id && !seen.has(x.id)){ seen.add(x.id); out.push(Object.assign({}, x, {_l:lang})); } } } catch(e){}
-    }
-    picked[lang] = out;
+    const pool = [], ids = new Set();
+    const pick = [0,1,2].map(k => qs[(rot*3 + k) % qs.length]);
+    await Promise.all(pick.map(async q=>{
+      try { const r = await api('/api/search?type=song&q='+encodeURIComponent(q)); for (const x of (r.results||[])){ if (x.coverUrl && x.id && !ids.has(x.id)){ ids.add(x.id); pool.push(Object.assign({}, x, {_l:lang})); } } } catch(e){}
+    }));
+    for (let i = pool.length - 1; i > 0; i--){ const j = Math.floor(Math.random()*(i+1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const fresh1 = pool.filter(x => !seenSet.has(x.id)), old = pool.filter(x => seenSet.has(x.id));
+    picked[lang] = fresh1.concat(old).filter(x => { if (used.has(x.id)) return false; used.add(x.id); return true; }).slice(0, n);
   }));
-  // interleave so the stack reads T H T M T H T M T H T M (6 : 3 : 3)
   const order = ['ta','hi','ta','ml','ta','hi','ta','ml','ta','hi','ta','ml'], idx = {ta:0,hi:0,ml:0}, items = [];
   for (const l of order){ const x = (picked[l]||[])[idx[l]++]; if (x) items.push(x); }
   for (const l of ['ta','hi','ml']) for (const x of (picked[l]||[]).slice(idx[l])) items.push(x);
-  if (items.length < 4) return;
+  if (items.length < 4) return false;
   applyViral(items);
-  try { localStorage.setItem('evc.viral', JSON.stringify({t:Date.now(), items})); } catch(e){}
+  try {
+    localStorage.setItem('evc.viral', JSON.stringify({t:Date.now(), p:vperiod(), items}));
+    localStorage.setItem('evc.vseen', JSON.stringify(items.map(x=>x.id).concat(seenList).slice(0, 90)));
+  } catch(e){}
+  return true;
 }
+async function refreshViral(){
+  if (vBusy) return; vBusy = true;
+  const b = document.querySelector('.vref'); if (b) b.classList.add('spin');
+  const ok = await loadViral(true).catch(()=>false);
+  vBusy = false;
+  refreshAll();
+  toast(ok ? 'New trending songs added' : 'Could not load new songs. Check your connection.');
+}
+// Renew by itself when 5 AM passes while the app is open
+setInterval(()=>{ try { const c = JSON.parse(localStorage.getItem('evc.viral')||'null'); if (c && c.p !== vperiod() && !vBusy){ vBusy = true; loadViral(true).then(refreshAll).catch(()=>{}).then(()=>{ vBusy = false; }); } } catch(e){} }, 300000);
 function applyViral(items){
   S.viral = []; S.vlang = {};
   for (const x of items){ const id = ingest(x); S.viral.push(id); S.vlang[id] = x._l; }
@@ -1015,7 +1044,7 @@ function viralSection(){
   if (!S.viral.length) return S.loading ? '<section class="viral"><div class="vhead gut"><h2 class="h2">Trending now</h2><span>Loading\u2026</span></div></section>' : '';
   return `<section class="viral"><div class="vhead gut"><h2 class="h2">Trending now</h2><span>Tamil \u00b7 Hindi \u00b7 Malayalam</span></div>
     <div class="vstack" id="vstack">${S.viral.map(id=>{ const t = TR[id], al = ALB[t.al]; return `<div class="vcard" data-vid="${id}" data-play="${id}" data-list="viral" role="button" tabindex="0" aria-label="Play ${E(t.title)}"><img ${artHi(al,800)} alt="" draggable="false" decoding="async"><div class="vinfo"><em>${VIRAL_TAG[S.vlang[id]]||''}</em><b>${E(t.title)}</b><span>${E(ART[t.ar].name)}</span></div></div>`; }).join('')}</div>
-    <div class="vhint">Swipe for more \u00b7 tap to play</div></section>`;
+    <div class="vfoot"><div class="vhint">Swipe for more \u00b7 tap to play</div><button class="vref" data-act="vrefresh" aria-label="Show new trending songs"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-4.2M4 4v4h4M4 13a8 8 0 0 0 14.5 4.2M20 20v-4h-4"/></svg>New songs</button></div></section>`;
 }
 function layoutViral(drag){
   const st = document.getElementById('vstack'); if (!st) return;
@@ -1792,6 +1821,7 @@ function _act(name, el){
     case 'signout': window.evaAuth && evaAuth.out(); refresh('appearance'); toast('Signed out'); break;
     case 'signin': window.evaAuth && evaAuth.open(); break;
     case 'x': window.evaX && evaX.open(el.dataset.v); break;
+    case 'vrefresh': refreshViral(); break;
     case 'checkupd': window.evaUpdate && evaUpdate.check(); break;
     case 'sheet': openSheet(v); break;
     case 'sheet-close': closeSheet(); break;

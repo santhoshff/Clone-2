@@ -1,3 +1,4 @@
 # Eva Music
 ## New
-- Smaller fixes and a refreshed project page.
+- Trending now: a "New songs" button under the cards brings a fresh set of trending Tamil, Hindi and Malayalam songs, avoiding ones you saw recently.
+- The trending list also renews by itself every morning at 5 AM.
