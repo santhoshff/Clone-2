@@ -1,5 +1,3 @@
 # Eva Music
 ## New
-- Trending now: a "New songs" button under the cards brings a fresh set of trending Tamil, Hindi and Malayalam songs, avoiding ones you saw recently.
-- The trending list also renews by itself every morning at 5 AM.
-- Check for updates and Sign in now sit under Accounts in Settings.
+- Home: "Recently played" is now a stack of big cover cards for your last 10 songs. Scroll and each card tilts and shrinks as the next one slides over it. Tap a card to play.

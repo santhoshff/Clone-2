@@ -469,6 +469,23 @@ input[type=range]::-moz-range-thumb{width:6px;height:36px;border-radius:3px;back
 #upd .u-bar{height:4px;background:rgba(255,255,255,.12)}#upd .u-bar i{display:block;height:100%;width:0;background:var(--acc,#c6dce9);transition:width .2s}
 .viral{margin:6px 0 18px}
 .vhead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}.vhead span{font-size:13px;opacity:.65}
+/* Recently played: stacked cards that tilt and shrink as the next one slides over */
+.stk{padding:4px 16px 0;--stk-top:124px}
+.stk-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 4px 14px}
+.stk-h span{font-size:13px;color:var(--ink-3)}
+.stk-list{--stk-h:clamp(300px,54vh,460px);position:relative}
+.stk-card{position:sticky;top:var(--stk-top);height:var(--stk-h);margin-bottom:20px;border-radius:32px;overflow:hidden;background:var(--s2);box-shadow:0 18px 40px rgba(0,0,0,.45);cursor:pointer;will-change:transform,filter;transform-origin:50% 50%;-webkit-tap-highlight-color:transparent}
+.stk-card:last-child{margin-bottom:0}
+.stk-card img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;will-change:transform}
+.stk-ov{position:absolute;left:0;right:0;bottom:0;padding:70px 20px 20px;background:linear-gradient(transparent,rgba(0,0,0,.86));color:#fff;text-align:left;pointer-events:none}
+.stk-n{display:inline-block;font-size:12px;font-weight:700;background:rgba(255,255,255,.2);padding:4px 10px;border-radius:99px}
+.stk-card.is-cur .stk-n{background:var(--acc);color:var(--on-acc,#000)}
+.stk-ov b{display:-webkit-box;margin-top:10px;font-size:24px;line-height:1.12;font-weight:700;padding-right:64px;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.stk-a{display:block;margin-top:4px;font-size:15px;opacity:.82;padding-right:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stk-go{all:unset;position:absolute;right:18px;bottom:20px;width:52px;height:52px;border-radius:50%;background:var(--acc);color:var(--on-acc,#000);display:grid;place-items:center;pointer-events:none}
+.stk-go svg{width:24px;height:24px}
+.stk-card:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){.stk-card{transform:none!important;filter:none!important}.stk-card img{transform:none!important}}
 .vstack{position:relative;width:260px;height:380px;margin:14px auto 34px;touch-action:pan-y;animation:vin .3s .5s both}
 @keyframes vin{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
 .vcard{position:absolute;inset:0;border-radius:24px;overflow:hidden;background:var(--s2);box-shadow:0 14px 36px rgba(0,0,0,.45);cursor:grab;user-select:none;-webkit-user-select:none;will-change:transform}
@@ -713,6 +730,29 @@ const allLists = () => [LIKED, ...S.generated, ...PLAYLISTS];
 const getPlaylist = id => allLists().find(p=>p.id===id) || MIXES.map(mixToPlaylist).find(p=>p.id===id);
 const homeLabel = () => HISTORY.length ? 'Recent scrobbles' : 'Trending now';
 const artistTracks = id => TRACKS.filter(t=>t.ar===id);
+function recent10(){ return [...new Set(HISTORY)].filter(id=>TR[id]).slice(0,10); }
+function stackSection(){
+  const ids = recent10(); const cur = S.cur;
+  return `<section class="stk"><div class="stk-h"><h2 class="h2">Recently played</h2><span>Last ${ids.length} song${ids.length>1?'s':''}</span></div>
+    <div class="stk-list" id="stk">${ids.map((id,i)=>{ const t=TR[id], al=ALB[t.al]; return `<div class="stk-card ${cur===id?'is-cur':''}" data-play="${id}" data-list="recent" role="button" tabindex="0" aria-label="Play ${E(t.title)}"><img ${artHi(al,800)} alt=""><div class="stk-ov"><span class="stk-n">${cur===id?'Now playing':(i===0?'Last played':'#'+(i+1))}</span><b>${E(t.title)}</b><span class="stk-a">${E(ART[t.ar].name)}</span></div><button class="stk-go" tabindex="-1" aria-hidden="true">${ic('play')}</button></div>`; }).join('')}</div></section>`;
+}
+function layoutStk(){
+  const list = document.getElementById('stk'); if (!list) return;
+  const cards = list.children; if (!cards.length) return;
+  const top = parseFloat(getComputedStyle(list).getPropertyValue('--stk-top')) || 124;
+  const H = cards[0].offsetHeight, G = parseFloat(getComputedStyle(cards[0]).marginBottom) || 0, step = H + G;
+  const L = list.getBoundingClientRect().top;
+  for (let i=0;i<cards.length;i++){
+    const c = cards[i], d = Math.max(0, top - (L + i*step)), t = Math.min(1.2, d/step);
+    const rot = (i%2?-1:1) * t * 7;
+    c.style.transform = t ? `scale(${(1 - .16*t).toFixed(4)}) rotate(${rot.toFixed(2)}deg)` : '';
+    c.style.filter = t ? `brightness(${(1 - .45*Math.min(t,1)).toFixed(3)})` : '';
+    const im = c.firstElementChild; if (im) im.style.transform = t ? `scale(1.25) rotate(${(-rot).toFixed(2)}deg)` : 'scale(1.0)';
+  }
+}
+let _stkRaf = 0;
+document.addEventListener('scroll', ()=>{ if (_stkRaf) return; _stkRaf = requestAnimationFrame(()=>{ _stkRaf = 0; layoutStk(); }); }, true);
+new MutationObserver(()=>{ const l = document.getElementById('stk'); if (l && !l.dataset.ready){ l.dataset.ready = 1; layoutStk(); } }).observe(document.body, {childList:true, subtree:true});
 function homeList(){ if (!HISTORY.length) return S.trending.slice(); const base = [...new Set(HISTORY)]; return S.homeSort==='plays' ? base.sort((a,b)=>(PLAYS[b]||0)-(PLAYS[a]||0)) : base; }
 function mixToPlaylist(m){ return {id:m.id,name:m.name,pin:false,date:'Updated today',tracks:m.tracks,mix:true}; }
 
@@ -1253,8 +1293,9 @@ function homeView(){
       <div class="hdr-act"><button class="ibtn" data-go="discover" aria-label="Discover">${ic('explore')}</button><button class="ibtn" data-go="search" aria-label="Search">${ic('search')}</button><button class="avatar" data-go="preferences" aria-label="Preferences"><span>G</span></button></div></div></div>
     ${window.evaX?evaX.chips():''}
     ${viralSection()}
-    <section class="listcard"><header><h2 class="h2">${HISTORY.length?'List':'Trending'}</h2><button class="select" data-act="sheet" data-v="homesort">${ic('clock')}${S.homeSort==='plays'?'Most played':'Recent'}${ic('down')}</button></header>
-      <div class="rows-flat">${list.length?list.map(id=>trackRow(TR[id],{hl:true,badge:true,list:'home'})).join(''):`<div class="empty">${S.loading?'Loading…':'Nothing here yet.<br>Search for a song to start listening.'}</div>`}</div></section>`;
+    ${recent10().length?stackSection():''}
+    ${recent10().length?'':`<section class="listcard"><header><h2 class="h2">Trending</h2></header>
+      <div class="rows-flat">${list.length?list.map(id=>trackRow(TR[id],{hl:true,badge:true,list:'home'})).join(''):`<div class="empty">${S.loading?'Loading…':'Nothing here yet.<br>Search for a song to start listening.'}</div>`}</div></section>`}`;
 }
 function playlistsView(){
   const pls = allLists().slice();
@@ -1647,6 +1688,7 @@ function prevTrack(){
 function togglePlay(){ if (!S.cur) return; if (audio.paused){ const p = audio.play(); p && p.catch(()=>{}); } else audio.pause(); }
 function listFor(ctx){
   if (ctx==='home') return homeList();
+  if (ctx==='recent') return recent10();
   if (ctx==='search') return S.results.slice();
   if (ctx==='trend') return S.trending.slice();
   if (ctx==='viral') return S.viral.slice(S.vi).concat(S.viral.slice(0,S.vi));
@@ -1657,6 +1699,7 @@ function listFor(ctx){
 }
 function sourceFor(ctx){
   if (ctx==='home') return homeLabel();
+  if (ctx==='recent') return 'Recently played';
   if (ctx==='trend') return 'Popular this week';
   if (ctx==='viral') return 'Trending in Tamil, Hindi & Malayalam';
   if (ctx && ctx.startsWith('pl:')) return (getPlaylist(ctx.slice(3))||{}).name || 'Playlist';
