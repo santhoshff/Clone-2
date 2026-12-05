@@ -1610,7 +1610,7 @@ function buildPlayer(){
     <div class="p-top gut"><button class="sq" data-act="close-player" aria-label="Close player">${ic('down')}</button><div class="mid"><small>Now playing</small><span>${E(S.source)}</span></div><button class="sq" data-act="sheet" data-v="queue" aria-label="Queue">${ic('queue')}</button></div>
     ${stage}
     <div class="gut bot"><div class="p-info"><div class="tt"><h2>${E(t.title)}</h2><button class="p-chip" data-act="open-artist" data-v="${ar.id}">${E(ar.name)}</button></div>
-        <button class="lyr" data-act="x" data-v="karaoke" aria-label="Karaoke mode">${ic('lyrics')}</button>
+        <button class="lyr" data-more="${t.id}" aria-label="More options for ${E(t.title)}">${ic('more')}</button>
         <button class="lyr ${isLiked(t.id)?'on':''}" data-act="like" data-v="${t.id}" aria-label="${isLiked(t.id)?'Remove from':'Add to'} Liked songs" aria-pressed="${isLiked(t.id)}">${ic('heart')}</button>
         <button class="lyr ${S.lyrics?'on':''}" data-act="lyrics" aria-label="${S.lyrics?'Hide':'Show'} lyrics" aria-pressed="${S.lyrics}">${ic('lyrics')}</button></div>
       <div class="seek"><svg id="seekSvg" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="${t.dur}" aria-valuenow="${Math.floor(S.pos)}" tabindex="0"></svg><div class="times tab-num"><span id="tNow">${fmt(S.pos)}</span><span id="tLeft">−${fmt(t.dur-S.pos)}</span></div></div>
@@ -1741,7 +1741,8 @@ function sheetHTML(s){
       <button class="menu-row" data-act="like" data-v="${t.id}">${ic('heart')}${isLiked(t.id)?'Remove from Liked songs':'Add to Liked songs'}</button>
       <button class="menu-row" data-act="addpl" data-v="${t.id}">${ic('add')}Add to playlist</button>
       ${s.pl?`<button class="menu-row" data-act="rm-from-pl" data-v="${t.id}" data-pl="${s.pl}">${ic('trash')}Remove from this playlist</button>`:''}
-      <button class="menu-row" data-act="open-artist" data-v="${t.ar}">${ic('person')}Go to ${E(ART[t.ar].name)}</button>`;
+      <button class="menu-row" data-act="open-artist" data-v="${t.ar}">${ic('person')}Go to ${E(ART[t.ar].name)}</button>
+      ${S.cur===t.id&&window.evaX?`<button class="menu-row" data-act="x" data-v="karaoke">${ic('lyrics')}Karaoke mode</button><button class="menu-row" data-act="x" data-v="sleep">${ic('clock')}Sleep timer</button>`:''}`;
   }
   if (s.type==='addpl'){
     const mine = PLAYLISTS;
@@ -1863,7 +1864,7 @@ function _act(name, el){
     case 'toggle': TOGGLES[v](); applyTheme(); refresh('preferences'); renderChrome(); break;
     case 'signout': window.evaAuth && evaAuth.out(); refresh('appearance'); toast('Signed out'); break;
     case 'signin': window.evaAuth && evaAuth.open(); break;
-    case 'x': window.evaX && evaX.open(el.dataset.v); break;
+    case 'x': if (S.sheet) closeSheet(); window.evaX && evaX.open(el.dataset.v); break;
     case 'vrefresh': refreshViral(); break;
     case 'checkupd': window.evaUpdate && evaUpdate.check(); break;
     case 'sheet': openSheet(v); break;

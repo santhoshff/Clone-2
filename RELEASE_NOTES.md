@@ -1,3 +1,3 @@
 # Eva Music
 ## New
-- Home: "Recently played" is now a stack of big cover cards for your last 10 songs. Scroll and each card tilts and shrinks as the next one slides over it. Tap a card to play.
+- Now Playing: a three-dot menu next to the heart with Play next, Add to queue, Add to Liked songs, Add to playlist, Go to artist, Karaoke mode and Sleep timer.
