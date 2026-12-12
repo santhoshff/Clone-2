@@ -1,3 +1,4 @@
 # Eva Music
-## New
-- Now Playing: a three-dot menu next to the heart with Play next, Add to queue, Add to Liked songs, Add to playlist, Go to artist, Karaoke mode and Sleep timer.
+## Fixed
+- Lyrics in the wrong language: Eva now checks the language of the words against the song and tries other lyric sources until one matches.
+- New "Wrong language? Try other lyrics" button under the lyrics.

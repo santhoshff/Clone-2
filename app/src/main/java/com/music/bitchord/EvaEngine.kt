@@ -357,14 +357,18 @@ class EvaEngine(private val activity: android.app.Activity, private val web: Web
     }
 
     private suspend fun lyrics(a: JSONObject): JSONObject {
+        // The page can ask for one provider by name, to try another version of the words.
+        val only = a.optString("source").takeIf { it.isNotBlank() }
+            ?.let { n -> com.music.bitchord.data.lyrics.LyricsSource.entries.firstOrNull { it.name == n } }
+        val avail = AppSettings.lyricsSourceOrder.value.filter { it in AppSettings.lyricsSources.value && !it.hidden }
         val res = LyricsRepository.lyrics(
             videoId = a.optString("id"),
             title = a.optString("title"),
             artist = a.optString("artist"),
             durationMs = a.optLong("durMs", 0L),
             album = a.optString("album").ifBlank { null },
-            sources = AppSettings.lyricsSources.value,
-            order = AppSettings.lyricsSourceOrder.value,
+            sources = if (only != null) setOf(only) else AppSettings.lyricsSources.value,
+            order = if (only != null) listOf(only) else AppSettings.lyricsSourceOrder.value,
         )
         val o = JSONObject()
         val synced = JSONArray()
@@ -376,11 +380,12 @@ class EvaEngine(private val activity: android.app.Activity, private val web: Web
                 lines.put(l.text)
                 if (timed) synced.put(JSONObject().put("time", l.timeMs / 1000.0).put("text", l.text))
             }
-            o.put("provider", res.source.toString())
+            o.put("provider", res.source.toString()).put("src", res.source.name)
         } else {
             o.put("provider", "none")
         }
         o.put("synced", synced).put("lines", lines)
+        o.put("all", JSONArray().also { arr -> avail.forEach { arr.put(it.name) } })
         return o
     }
 

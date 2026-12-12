@@ -470,6 +470,8 @@ input[type=range]::-moz-range-thumb{width:6px;height:36px;border-radius:3px;back
 .viral{margin:6px 0 18px}
 .vhead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}.vhead span{font-size:13px;opacity:.65}
 /* Recently played: stacked cards that tilt and shrink as the next one slides over */
+.lyalt{all:unset;cursor:pointer;color:var(--acc);font-weight:600;font-size:13px;padding:10px 0;text-decoration:underline}
+.lyalt:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
 .stk{padding:4px 16px 0;--stk-top:124px}
 .stk-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 4px 14px}
 .stk-h span{font-size:13px;color:var(--ink-3)}
@@ -959,7 +961,7 @@ async function api(path, opts){
   if (NATIVE){
     if (parts[1]==='search') return {results: await nreq('search', {q:q.get('q')})};
     if (parts[1]==='recommendations') return {recommendations: await nreq('recs', {genre:q.get('genre')||'', limit:+q.get('limit')||20})};
-    if (parts[1]==='lyrics'){ const t = TR[parts[2]]; return nreq('lyrics', {id:parts[2], title:q.get('title')||'', artist:q.get('artist')||'', durMs:Math.round(((t&&t.dur)||0)*1000), album:(t&&ALB[t.al]&&ALB[t.al].title)||''}); }
+    if (parts[1]==='lyrics'){ const t = TR[parts[2]]; return nreq('lyrics', {source:q.get('source')||'', id:parts[2], title:q.get('title')||'', artist:q.get('artist')||'', durMs:Math.round(((t&&t.dur)||0)*1000), album:(t&&ALB[t.al]&&ALB[t.al].title)||''}); }
   }
   if (parts[1]==='search') return {results: await jSearch(q.get('q'), q.get('type')||'song', q.get('lang')||'')};
   if (parts[1]==='recommendations') return {recommendations: await jRecs(q.get('genre')||'', Math.min(+q.get('limit')||20, 40), q.get('lang')||'')};
@@ -1177,17 +1179,53 @@ async function deletePlaylist(pid){
   if (!(await ask('Delete playlist?', {text:'"'+p.name+'" will be removed.', input:false, ok:'Delete'}))) return;
   try { await api('/api/library/playlists/'+pid, {method:'DELETE'}); const i=PLAYLISTS.indexOf(p); PLAYLISTS.splice(i,1); if (S.stack.length) S.stack.pop(); render(); toast('Playlist deleted'); } catch(e){ apiErr(e); }
 }
-async function fetchLyrics(id){
-  if (LYR_STATE[id]) return; LYR_STATE[id] = 'loading';
+/* Which script a text is mostly written in, so lyrics in the wrong language can be spotted. */
+const SCRIPTS = [['Tamil',/[\u0B80-\u0BFF]/g],['Malayalam',/[\u0D00-\u0D7F]/g],['Telugu',/[\u0C00-\u0C7F]/g],['Kannada',/[\u0C80-\u0CFF]/g],['Hindi',/[\u0900-\u097F]/g],['Bengali',/[\u0980-\u09FF]/g],['Punjabi',/[\u0A00-\u0A7F]/g]];
+function scriptOf(txt){ let best='', n=0; for (const [k,re] of SCRIPTS){ const m=(txt.match(re)||[]).length; if (m>n){ n=m; best=k; } } return n>=8 ? best : ''; }
+const VL_NAME = {ta:'Tamil',ml:'Malayalam',hi:'Hindi',te:'Telugu',kn:'Kannada'};
+function expectedLang(id){
+  const t = TR[id]; if (!t) return '';
+  const own = scriptOf(t.title+' '+ART[t.ar].name); if (own) return own;
+  const v = S.vlang && S.vlang[id]; return v ? (VL_NAME[String(v).toLowerCase()]||'') : '';
+}
+async function fetchLyrics(id, opt){
+  opt = opt||{};
+  if (LYR_STATE[id] && !opt.next) return;
+  const prev = LYR_STATE[id] && typeof LYR_STATE[id]==='object' ? LYR_STATE[id] : null;
+  const tried = opt.next && prev ? prev.tried.slice() : [];
+  LYR_STATE[id] = 'loading';
   const t = TR[id]; if (!t) return;
+  const base = '/api/lyrics/'+encodeURIComponent(id)+'?title='+encodeURIComponent(t.title)+'&artist='+encodeURIComponent(ART[t.ar].name);
+  const want = expectedLang(id);
+  let best = null, all = prev?prev.all:[];
   try {
-    const r = await api('/api/lyrics/'+encodeURIComponent(id)+'?title='+encodeURIComponent(t.title)+'&artist='+encodeURIComponent(ART[t.ar].name));
-    if (r.synced && r.synced.length) LYRICS[id] = r.synced.map(l=>[l.time, l.text]);
-    if (r.lines && r.lines.length) LYR_PLAIN[id] = r.lines;
-    LYR_STATE[id] = {provider:r.provider};
+    let r = await api(base + (opt.src?'&source='+encodeURIComponent(opt.src):''));
+    all = r.all || all;
+    const check = x => { const txt = ((x.synced&&x.synced.length)?x.synced.map(l=>l.text):(x.lines||[])).join(' '); return {x, lang:scriptOf(txt), has:!!txt.trim()}; };
+    let c = check(r); if (r.src) tried.push(r.src);
+    best = c;
+    // Words in another language than the song: try the other providers until one matches.
+    if (!opt.src && want && c.has && c.lang && c.lang!==want){
+      for (const src of all){ if (tried.includes(src)) continue; tried.push(src);
+        try { const r2 = await api(base+'&source='+encodeURIComponent(src)); const c2 = check(r2); if (c2.has && c2.lang===want){ best = c2; break; } } catch(e){} }
+    }
+    const r3 = best.x;
+    delete LYRICS[id]; delete LYR_PLAIN[id];
+    if (r3.synced && r3.synced.length) LYRICS[id] = r3.synced.map(l=>[l.time, l.text]);
+    if (r3.lines && r3.lines.length) LYR_PLAIN[id] = r3.lines;
+    LYR_STATE[id] = {provider:r3.provider, src:r3.src, all, tried, lang:best.lang, want};
   } catch(e){ LYR_STATE[id] = 'none'; }
   if (S.cur===id && S.player && S.lyrics){ lastLy=-1; buildPlayer(); }
 }
+function lyricsAlt(id){
+  const st = LYR_STATE[id]; if (!st || typeof st!=='object' || !st.all || !st.all.length){ toast('No other lyrics source to try'); return; }
+  let next = st.all.find(s=>!st.tried.includes(s));
+  if (!next){ st.tried = []; next = st.all.find(s=>s!==st.src) || st.all[0]; }
+  toast('Trying '+next.toLowerCase().replace(/_/g,' ')+'…');
+  const keep = st.tried.slice(); LYR_STATE[id] = Object.assign({}, st, {tried:keep});
+  fetchLyrics(id, {next:true, src:next});
+}
+function lyrAltBtn(){ const st = LYR_STATE[S.cur]; const lang = st&&typeof st==='object'&&st.lang ? ' ('+st.lang+')' : ''; return `<p class="credit"><button class="lyalt" data-act="lyralt">Wrong language${lang}? Try other lyrics</button></p>`; }
 function parseLyricsProvider(id){ const st = LYR_STATE[id]; return st && st.provider && st.provider!=='none' ? st.provider : ''; }
 
 /* ---------- real audio ---------- */
@@ -1598,8 +1636,8 @@ function buildPlayer(){
   const wbwOn = S.wbw && S.lyProvider !== 'lrclib';
   const tl = TRANS[S.trLang] && TRANS[S.trLang][S.cur];
   const lyricBody = lines
-    ? `<div class="lyrics ${S.lyricAnim==='simple'?'simple':''}" id="lyrics"><div class="gut">${lines.map((l,i)=>`<p class="ly${wbwOn?' wbw':''}" data-i="${i}" data-t="${l[0]}" role="button" tabindex="0">${wbwOn ? l[1].split(' ').map(w=>`<span class="w">${E(w)}</span>`).join(' ') : E(l[1])}${tl?`<small class="tr">${E(tl[i])}</small>`:''}</p>`).join('')}<p class="credit">Lyrics · ${PROVNAME[S.lyProvider]||'Automatic'} · ${wbwOn?'word-synced':'line-synced'}</p></div></div>`
-    : plainLy ? `<div class="lyrics" id="lyrics"><div class="gut">${plainLy.map(l=>`<p class="ly plain">${E(l)}</p>`).join('')}<p class="credit">Lyrics · ${E(parseLyricsProvider(S.cur)||'Unknown')} · not time-synced</p></div></div>`
+    ? `<div class="lyrics ${S.lyricAnim==='simple'?'simple':''}" id="lyrics"><div class="gut">${lines.map((l,i)=>`<p class="ly${wbwOn?' wbw':''}" data-i="${i}" data-t="${l[0]}" role="button" tabindex="0">${wbwOn ? l[1].split(' ').map(w=>`<span class="w">${E(w)}</span>`).join(' ') : E(l[1])}${tl?`<small class="tr">${E(tl[i])}</small>`:''}</p>`).join('')}<p class="credit">Lyrics · ${PROVNAME[S.lyProvider]||'Automatic'} · ${wbwOn?'word-synced':'line-synced'}</p>${lyrAltBtn()}</div></div>`
+    : plainLy ? `<div class="lyrics" id="lyrics"><div class="gut">${plainLy.map(l=>`<p class="ly plain">${E(l)}</p>`).join('')}<p class="credit">Lyrics · ${E(parseLyricsProvider(S.cur)||'Unknown')} · not time-synced</p>${lyrAltBtn()}</div></div>`
     : `<div class="lyrics" id="lyrics"><div class="ly-empty">${LYR_STATE[S.cur]==='loading'||!LYR_STATE[S.cur]?'Loading lyrics…':'No lyrics found for this track.'}</div></div>`;
   const stage = S.lyrics ? lyricBody
     : hasVid ? `<div class="p-stage gut"><div class="p-art vid"><img class="c1" src="${img}" data-lo="${lo}" alt=""><img class="c2" src="${img}" data-lo="${lo}" alt=""><span class="vtag">Music video · sample</span><div class="vbar"><i></i></div></div></div>`
@@ -1864,6 +1902,7 @@ function _act(name, el){
     case 'toggle': TOGGLES[v](); applyTheme(); refresh('preferences'); renderChrome(); break;
     case 'signout': window.evaAuth && evaAuth.out(); refresh('appearance'); toast('Signed out'); break;
     case 'signin': window.evaAuth && evaAuth.open(); break;
+    case 'lyralt': lyricsAlt(S.cur); break;
     case 'x': if (S.sheet) closeSheet(); window.evaX && evaX.open(el.dataset.v); break;
     case 'vrefresh': refreshViral(); break;
     case 'checkupd': window.evaUpdate && evaUpdate.check(); break;
