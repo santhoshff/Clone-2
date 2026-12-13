@@ -372,7 +372,6 @@ class EvaEngine(private val activity: android.app.Activity, private val web: Web
             AppSettings.wifiOnlyDownloads.value = wifiOnly()
             com.music.bitchord.download.Downloads.enqueue(activity.applicationContext, song)
             startDownloadWatch()
-            jsCall("window.__evaDl&&window.__evaDl(${JSONObject.quote(song.videoId)},'queued',0,'')")
         }
     }
 
@@ -381,6 +380,23 @@ class EvaEngine(private val activity: android.app.Activity, private val web: Web
 
     @JavascriptInterface
     fun downloadedIds(): String = JSONArray(exported().toList()).toString()
+
+
+    /** Live truth for the page: {"id":{"st":"queued|running|failed","f":0.4,"m":"reason"}} for every download in flight or failed. */
+    @JavascriptInterface
+    fun downloadStates(): String {
+        val o = JSONObject()
+        for ((id, st) in com.music.bitchord.download.Downloads.active.value) {
+            val e = JSONObject()
+            when (st) {
+                is com.music.bitchord.download.DownloadState.Queued -> e.put("st", "queued")
+                is com.music.bitchord.download.DownloadState.Running -> e.put("st", "running").put("f", st.fraction.toDouble())
+                is com.music.bitchord.download.DownloadState.Failed -> e.put("st", "failed").put("m", st.reason)
+            }
+            if (e.length() > 0) o.put(id, e)
+        }
+        return o.toString()
+    }
 
     private fun startDownloadWatch() {
         if (dlWatch?.isActive == true) return

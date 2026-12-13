@@ -1,5 +1,3 @@
 # Eva Music
-## New
-- Download any song from its three-dot menu.
-- The first time, Eva asks you to choose a folder. Every download is saved there.
-- Change the folder, or allow downloads on mobile data, in Settings > Downloads.
+## Fixed
+- Downloads no longer get stuck on "Waiting to download". The menu now shows the real state: Preparing, a percentage, Downloaded, or a failure you can retry.

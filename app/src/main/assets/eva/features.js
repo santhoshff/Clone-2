@@ -665,10 +665,15 @@ let dlWant = null;             // song waiting for the user to pick a folder
 function dlFolder(){ try { const r = NATIVE ? EvaNative.downloadFolder() : ''; return r ? JSON.parse(r) : null; } catch(e){ return null; } }
 function dlDone(){ try { return NATIVE ? JSON.parse(EvaNative.downloadedIds() || '[]') : []; } catch(e){ return []; } }
 function dlWifi(){ try { return NATIVE ? !!EvaNative.wifiOnly() : true; } catch(e){ return true; } }
+function dlLive(id){ try { return NATIVE ? (JSON.parse(EvaNative.downloadStates() || '{}')[id] || null) : null; } catch(e){ return null; } }
 function dlLabel(id){
-  const d = dlState[id];
-  if (d && (d.st === 'queued' || d.st === 'running')) return d.st === 'running' ? 'Downloading ' + Math.round(d.f * 100) + '%' : 'Waiting to download';
-  if ((d && d.st === 'done') || dlDone().indexOf(id) >= 0) return 'Downloaded';
+  const l = dlLive(id);
+  if (l){
+    if (l.st === 'running') return l.f > 0.01 ? 'Downloading ' + Math.round(l.f * 100) + '%' : 'Preparing download…';
+    if (l.st === 'queued') return 'Waiting to download';
+    if (l.st === 'failed') return 'Download failed. Tap to retry';
+  }
+  if (dlDone().indexOf(id) >= 0 || (dlState[id] && dlState[id].st === 'done')) return 'Downloaded';
   return 'Download';
 }
 function dlStart(id){
@@ -683,7 +688,7 @@ function dl(id){
   if (!NATIVE) return toast('Downloads need the Android app');
   const lb = dlLabel(id);
   if (lb === 'Downloaded') { const f = dlFolder(); return toast('Already saved' + (f ? ' in ' + f.name : '')); }
-  if (lb !== 'Download') return toast('Already downloading');
+  if (lb === 'Waiting to download' || lb.indexOf('Downloading') === 0 || lb.indexOf('Preparing') === 0) return toast(lb.replace('Waiting to download', 'Waiting for the download to start'));
   if (!dlFolder()){ dlWant = id; return openFolderPrompt(true); }
   dlStart(id);
 }
