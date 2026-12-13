@@ -645,6 +645,9 @@ function rows(){
 }
 function open(v){
   if (!v) return;
+  if (v.indexOf('dl:') === 0) return dl(v.slice(3));
+  if (v === 'dlfolder') return openFolderPrompt(false);
+  if (v === 'dlwifi') return dlToggleWifi();
   if (v.indexOf('follow:') === 0) return toggleFollow(v.slice(7));
   if (v.indexOf('album:') === 0){
     const [, al, ar] = v.split(':'); const x = X(); const ids = x.artistTracks(ar).filter(t => t.al === al).map(t => t.id);
@@ -653,7 +656,75 @@ function open(v){
   ({car: openCar, hum: openHum, karaoke: openKaraoke, wrapped: openWrapped, import: openImport, themes: openThemes, following: openFollowing, sleep: openSleep})[v] && ({car: openCar, hum: openHum, karaoke: openKaraoke, wrapped: openWrapped, import: openImport, themes: openThemes, following: openFollowing, sleep: openSleep})[v]();
 }
 
-window.evaX = { retryListen(){ if (lastCb && ov) listen(lastCb); }, chips, rows, open, followBar, albums, close, isOpen, car: openCar, beforeTheme(){} };
+
+/* =========================================================
+   17. Downloads: saved into a folder the user picks
+   ========================================================= */
+const dlState = {};            // id -> {st:'queued'|'running'|'done'|'failed', f:0..1}
+let dlWant = null;             // song waiting for the user to pick a folder
+function dlFolder(){ try { const r = NATIVE ? EvaNative.downloadFolder() : ''; return r ? JSON.parse(r) : null; } catch(e){ return null; } }
+function dlDone(){ try { return NATIVE ? JSON.parse(EvaNative.downloadedIds() || '[]') : []; } catch(e){ return []; } }
+function dlWifi(){ try { return NATIVE ? !!EvaNative.wifiOnly() : true; } catch(e){ return true; } }
+function dlLabel(id){
+  const d = dlState[id];
+  if (d && (d.st === 'queued' || d.st === 'running')) return d.st === 'running' ? 'Downloading ' + Math.round(d.f * 100) + '%' : 'Waiting to download';
+  if ((d && d.st === 'done') || dlDone().indexOf(id) >= 0) return 'Downloaded';
+  return 'Download';
+}
+function dlStart(id){
+  const x = X(), t = x.TR[id]; if (!t) return;
+  const al = x.ALB[t.al] || {};
+  const body = { id, title: t.title, artist: (x.ART[t.ar] || {}).name || '', cover: x.art ? x.art(al) : '', dur: t.dur || 0, album: al.title || '' };
+  dlState[id] = { st: 'queued', f: 0 };
+  try { EvaNative.download(JSON.stringify(body)); toast('Downloading ' + t.title); } catch(e){ toast('Could not start the download'); delete dlState[id]; }
+}
+function dl(id){
+  const x = X(), t = x.TR[id]; if (!t) return;
+  if (!NATIVE) return toast('Downloads need the Android app');
+  const lb = dlLabel(id);
+  if (lb === 'Downloaded') { const f = dlFolder(); return toast('Already saved' + (f ? ' in ' + f.name : '')); }
+  if (lb !== 'Download') return toast('Already downloading');
+  if (!dlFolder()){ dlWant = id; return openFolderPrompt(true); }
+  dlStart(id);
+}
+function openFolderPrompt(first){
+  const f = dlFolder();
+  const mobile = dlWifi();
+  show('', head(first ? 'Where should songs be saved?' : 'Download location') + `<div class="xbody">
+    <p class="xsub">${first ? 'Choose a folder on your phone. Every song you download is saved there, so you only do this once.' : 'Every downloaded song is saved to this folder. Songs you already downloaded stay where they are.'}</p>
+    ${f ? `<div class="xcard"><div class="xrow"><span class="xph" style="display:grid;place-items:center;color:var(--acc)">${svg('share', 22)}</span><span class="tx"><b>${esc(f.name)}</b><span>Current folder</span></span></div></div>` : ''}
+    <button class="xbtn pri" style="width:100%;min-height:56px;margin-top:14px" data-pick>${f ? 'Change folder' : 'Choose folder'}</button>
+    <p class="xsub" style="margin-top:14px">Android may ask you to allow access to the folder. Pick or create a folder such as Music, then tap Use this folder.</p></div>`);
+  const b = $('[data-pick]', ov); if (b) b.addEventListener('click', () => { try { EvaNative.pickDownloadFolder(); } catch(e){ toast('Could not open the folder picker'); } });
+}
+window.__evaFolder = function(name){
+  if (!name){ dlWant = null; return toast('No folder chosen'); }
+  toast('Songs will be saved to ' + name);
+  const w = dlWant; dlWant = null;
+  if (isOpen()) close();
+  if (w) dlStart(w);
+  try { X().refresh(); } catch(e){}
+};
+window.__evaDl = function(id, st, f, msg){
+  const t = X().TR[id], name = t ? t.title : 'Song';
+  if (st === 'nofolder'){ delete dlState[id]; dlWant = id; return openFolderPrompt(true); }
+  if (st === 'done'){ dlState[id] = { st: 'done', f: 1 }; const fo = dlFolder(); return toast('Saved ' + name + (fo ? ' to ' + fo.name : '')); }
+  if (st === 'failed'){ delete dlState[id]; return toast('Could not download ' + name + (msg ? ': ' + msg : '')); }
+  dlState[id] = { st, f: f || 0 };
+};
+function dlRows(){
+  const f = dlFolder();
+  const row = (ic, t, s, v, extra) => `<button class="set" data-s="${esc((t + ' ' + s + ' download').toLowerCase())}" data-act="x" data-v="${v}"><span class="tile t1">${svg(ic, 22, 2)}</span><span class="tx"><b>${t}</b><span>${s}</span></span>${extra || ''}</button>`;
+  return row('share', 'Download location', f ? esc(f.name) : 'Not chosen yet. You pick it on your first download', 'dlfolder')
+    + row('link', 'Download on mobile data', dlWifi() ? 'Off. Downloads wait for Wi-Fi' : 'On. Downloads can use mobile data', 'dlwifi');
+}
+function dlToggleWifi(){
+  try { EvaNative.setWifiOnly(!dlWifi()); } catch(e){}
+  toast(dlWifi() ? 'Downloads wait for Wi-Fi' : 'Downloads can use mobile data');
+  try { X().refresh(); } catch(e){}
+}
+
+window.evaX = { dl, dlLabel, dlRows, retryListen(){ if (lastCb && ov) listen(lastCb); }, chips, rows, open, followBar, albums, close, isOpen, car: openCar, beforeTheme(){} };
 
 /* background: count listening time for Wrapped, check new releases */
 setInterval(logTick, 1000);

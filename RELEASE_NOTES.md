@@ -1,4 +1,5 @@
 # Eva Music
-## Fixed
-- Lyrics in the wrong language: Eva now checks the language of the words against the song and tries other lyric sources until one matches.
-- New "Wrong language? Try other lyrics" button under the lyrics.
+## New
+- Download any song from its three-dot menu.
+- The first time, Eva asks you to choose a folder. Every download is saved there.
+- Change the folder, or allow downloads on mobile data, in Settings > Downloads.

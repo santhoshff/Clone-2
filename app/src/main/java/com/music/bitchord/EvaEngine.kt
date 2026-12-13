@@ -307,6 +307,141 @@ class EvaEngine(private val activity: android.app.Activity, private val web: Web
 
     fun openCar() { web.post { web.evaluateJavascript("window.evaX&&evaX.car()", null) } }
 
+
+    // ---------- downloads: saved into a folder the user picks ----------
+
+    private val prefs get() = activity.getSharedPreferences("eva", android.content.Context.MODE_PRIVATE)
+    private var dlWatch: kotlinx.coroutines.Job? = null
+    private var dlPending: Song? = null
+
+    /** JSON {"uri","name"} of the chosen folder, or "" if none yet. */
+    @JavascriptInterface
+    fun downloadFolder(): String {
+        val u = prefs.getString("dl_tree", null) ?: return ""
+        val ok = activity.contentResolver.persistedUriPermissions.any { it.uri.toString() == u && it.isWritePermission }
+        if (!ok) return ""
+        val name = runCatching {
+            val t = android.net.Uri.parse(u)
+            val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t))
+            activity.contentResolver.query(doc, arrayOf(android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull() ?: android.net.Uri.parse(u).lastPathSegment?.substringAfterLast(':') ?: "Selected folder"
+        return JSONObject().put("uri", u).put("name", name).toString()
+    }
+
+    @JavascriptInterface
+    fun pickDownloadFolder() {
+        main.post { (activity as? EvaWebActivity)?.pickFolder { uri -> onFolderPicked(uri) } }
+    }
+
+    private fun onFolderPicked(uri: android.net.Uri?) {
+        if (uri == null) { jsCall("window.__evaFolder&&window.__evaFolder('')"); return }
+        runCatching {
+            activity.contentResolver.takePersistableUriPermission(uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+        prefs.edit().putString("dl_tree", uri.toString()).apply()
+        jsCall("window.__evaFolder&&window.__evaFolder(${JSONObject.quote(JSONObject(downloadFolder().ifBlank { "{}" }).optString("name"))})")
+        reconcileDownloads()
+    }
+
+    @JavascriptInterface
+    fun wifiOnly(): Boolean = prefs.getBoolean("dl_wifionly", true)
+
+    @JavascriptInterface
+    fun setWifiOnly(on: Boolean) { prefs.edit().putBoolean("dl_wifionly", on).apply(); AppSettings.wifiOnlyDownloads.value = on }
+
+    /** Start downloading one song; the finished file is copied into the chosen folder. */
+    @JavascriptInterface
+    fun download(json: String) {
+        val a = JSONObject(json)
+        val song = Song(
+            videoId = a.getString("id"),
+            title = a.optString("title"),
+            artist = a.optString("artist"),
+            thumbnailUrl = a.optString("cover").ifBlank { null },
+            durationText = fmtDuration(a.optInt("dur", 0)),
+            albumName = a.optString("album").ifBlank { null },
+        )
+        main.post {
+            if (downloadFolder().isBlank()) { jsCall("window.__evaDl&&window.__evaDl(${JSONObject.quote(song.videoId)},'nofolder',0,'')"); return@post }
+            val want = JSONObject(prefs.getString("dl_want", "{}") ?: "{}")
+            want.put(song.videoId, JSONObject().put("title", song.title).put("artist", song.artist))
+            prefs.edit().putString("dl_want", want.toString()).apply()
+            AppSettings.wifiOnlyDownloads.value = wifiOnly()
+            com.music.bitchord.download.Downloads.enqueue(activity.applicationContext, song)
+            startDownloadWatch()
+            jsCall("window.__evaDl&&window.__evaDl(${JSONObject.quote(song.videoId)},'queued',0,'')")
+        }
+    }
+
+    /** Ids of songs already exported to the folder, so each is copied once. */
+    private fun exported(): MutableSet<String> = prefs.getStringSet("dl_done", emptySet())!!.toMutableSet()
+
+    @JavascriptInterface
+    fun downloadedIds(): String = JSONArray(exported().toList()).toString()
+
+    private fun startDownloadWatch() {
+        if (dlWatch?.isActive == true) return
+        dlWatch = scope.launch {
+            kotlinx.coroutines.flow.combine(
+                com.music.bitchord.download.Downloads.active,
+                com.music.bitchord.download.Downloads.saved,
+            ) { act, saved -> act to saved }.collect { (act, saved) ->
+                val want = JSONObject(prefs.getString("dl_want", "{}") ?: "{}")
+                val ids = want.keys().asSequence().toList()
+                for (id in ids) {
+                    when (val st = act[id]) {
+                        is com.music.bitchord.download.DownloadState.Running -> jsCall("window.__evaDl&&window.__evaDl(${JSONObject.quote(id)},'running',${st.fraction},'')")
+                        is com.music.bitchord.download.DownloadState.Queued -> jsCall("window.__evaDl&&window.__evaDl(${JSONObject.quote(id)},'queued',0,'')")
+                        is com.music.bitchord.download.DownloadState.Failed -> {
+                            want.remove(id); prefs.edit().putString("dl_want", want.toString()).apply()
+                            jsCall("window.__evaDl&&window.__evaDl(${JSONObject.quote(id)},'failed',0,${JSONObject.quote(st.reason)})")
+                        }
+                        else -> if (saved.containsKey(id)) exportOne(id, want)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun reconcileDownloads() { startDownloadWatch() }
+
+    private suspend fun exportOne(id: String, want: JSONObject) {
+        val meta = want.optJSONObject(id) ?: return
+        val treeStr = prefs.getString("dl_tree", null) ?: return
+        val tree = android.net.Uri.parse(treeStr)
+        val src = com.music.bitchord.download.Downloads.savedUri(activity.applicationContext, id) ?: return
+        try {
+            val res = activity.contentResolver
+            val srcName = src.lastPathSegment.orEmpty().lowercase()
+            val ext = listOf("m4a", "flac", "opus", "webm", "mp3", "ogg", "wav").firstOrNull { srcName.endsWith(".$it") }
+                ?: com.music.bitchord.download.Downloads.savedFormat(id)?.lowercase()?.takeIf { it in listOf("m4a", "flac", "opus", "webm", "mp3", "ogg") } ?: "m4a"
+            val mime = when (ext) { "m4a" -> "audio/mp4"; "flac" -> "audio/flac"; "opus", "ogg" -> "audio/ogg"; "webm" -> "audio/webm"; "mp3" -> "audio/mpeg"; else -> "audio/*" }
+            val clean = { t: String -> t.replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), " ").replace(Regex("\\s+"), " ").trim() }
+            val name = clean("${meta.optString("title")} - ${meta.optString("artist")}").take(120).ifBlank { id } + "." + ext
+            val parent = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, android.provider.DocumentsContract.getTreeDocumentId(tree))
+            val out = android.provider.DocumentsContract.createDocument(res, parent, mime, name)
+                ?: error("Could not create the file in your folder")
+            res.openInputStream(src).use { input ->
+                res.openOutputStream(out, "w").use { os ->
+                    if (input == null || os == null) error("Could not open the file")
+                    input.copyTo(os)
+                }
+            }
+            val done = exported().also { it.add(id) }
+            want.remove(id)
+            prefs.edit().putStringSet("dl_done", done).putString("dl_want", want.toString()).apply()
+            jsCall("window.__evaDl&&window.__evaDl(${JSONObject.quote(id)},'done',1,${JSONObject.quote(name)})")
+        } catch (e: Exception) {
+            want.remove(id); prefs.edit().putString("dl_want", want.toString()).apply()
+            jsCall("window.__evaDl&&window.__evaDl(${JSONObject.quote(id)},'failed',0,${JSONObject.quote(e.message ?: "Could not save")})")
+        }
+    }
+
+    private fun jsCall(js: String) { web.post { web.evaluateJavascript(js, null) } }
+
     // ---------- data requests ----------
 
     @JavascriptInterface

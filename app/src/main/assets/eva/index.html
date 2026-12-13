@@ -1448,6 +1448,7 @@ function prefsView(){
     ${set('hq','#1f3641','Streaming Quality',QUALITY[S.quality].n+' • '+QUALITY[S.quality].b.toLowerCase(),ic('chev'),'data-act="sheet" data-v="quality"')}
     ${set('nextq','#2a3326','Automix','Blend tracks with beat-matched transitions',sw(S.automix),'data-act="toggle" data-v="automix" aria-checked="'+S.automix+'"')}
     ${set('clock','#33292a','Crossfade','Overlap the end of one track with the next',sw(S.crossfade),'data-act="toggle" data-v="crossfade" aria-checked="'+S.crossfade+'"')}
+    ${window.evaX&&evaX.dlRows?`<div class="group-h">Downloads</div>${evaX.dlRows()}`:''}
     <div class="group-h">Accounts</div>
     ${set('person','#1f3641','Last.fm scrobbling','Send what you play to your Last.fm profile',sw(S.scrobble),'data-act="toggle" data-v="scrobble" aria-checked="'+S.scrobble+'"')}
       ${window.evaUpdate?`<button class="set" data-s="check for updates software update version" data-act="checkupd"><span class="tile t1">${ic('dock')}</span><span class="tx"><b>Check for updates</b><span>Version ${evaUpdate.version()}</span></span>${ic('chev')}</button>`:''}
@@ -1780,6 +1781,7 @@ function sheetHTML(s){
       <button class="menu-row" data-act="addpl" data-v="${t.id}">${ic('add')}Add to playlist</button>
       ${s.pl?`<button class="menu-row" data-act="rm-from-pl" data-v="${t.id}" data-pl="${s.pl}">${ic('trash')}Remove from this playlist</button>`:''}
       <button class="menu-row" data-act="open-artist" data-v="${t.ar}">${ic('person')}Go to ${E(ART[t.ar].name)}</button>
+      ${window.evaX&&evaX.dl?`<button class="menu-row" data-act="x" data-v="dl:${t.id}">${ic('down')}${evaX.dlLabel(t.id)}</button>`:''}
       ${S.cur===t.id&&window.evaX?`<button class="menu-row" data-act="x" data-v="karaoke">${ic('lyrics')}Karaoke mode</button><button class="menu-row" data-act="x" data-v="sleep">${ic('clock')}Sleep timer</button>`:''}`;
   }
   if (s.type==='addpl'){

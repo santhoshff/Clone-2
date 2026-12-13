@@ -29,6 +29,16 @@ class EvaWebActivity : AppCompatActivity() {
     private lateinit var engine: EvaEngine
     private var pendingAuth: String? = null
     private var pendingCar = false
+    private var folderCb: ((android.net.Uri?) -> Unit)? = null
+    private val folderLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        folderCb?.invoke(uri); folderCb = null
+    }
+
+    fun pickFolder(cb: (android.net.Uri?) -> Unit) {
+        folderCb = cb
+        try { folderLauncher.launch(null) } catch (e: Exception) { folderCb = null; cb(null) }
+    }
+
     private var speechCb: ((String?) -> Unit)? = null
     private val speechLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val t = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
