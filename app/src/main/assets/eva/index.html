@@ -1333,7 +1333,8 @@ function homeView(){
     ${viralSection()}
     ${recent10().length?stackSection():''}
     ${recent10().length?'':`<section class="listcard"><header><h2 class="h2">Trending</h2></header>
-      <div class="rows-flat">${list.length?list.map(id=>trackRow(TR[id],{hl:true,badge:true,list:'home'})).join(''):`<div class="empty">${S.loading?'Loading…':'Nothing here yet.<br>Search for a song to start listening.'}</div>`}</div></section>`}`;
+      <div class="rows-flat">${list.length?list.map(id=>trackRow(TR[id],{hl:true,badge:true,list:'home'})).join(''):`<div class="empty">${S.loading?'Loading…':'Nothing here yet.<br>Search for a song to start listening.'}</div>`}</div></section>`}
+    ${window.evaX&&evaX.homeTail?evaX.homeTail():''}`;
 }
 function playlistsView(){
   const pls = allLists().slice();
@@ -1852,7 +1853,7 @@ window.evaCmd = function(c){
   else if (c==='like'){ if (S.cur) toggleLike(S.cur); }
   else if (c.indexOf('seek:')===0) seekTo(Number(c.slice(5))/1000);
 };
-window.__eva = {nreq, get S(){return S;}, TR, ALB, ART, TRACKS, HISTORY, LIKED, PLAYLISTS, LIB, saveLib, rid, nowIso, rowMeta, meta, E, ic, ingestAll, api, playTrack, nextTrack, prevTrack, togglePlay, toggleLike, isLiked, audio, toast, refresh, refreshAll, applyTheme, reaccent, saveSettings, go, art, artHi, hslOf, artistTracks, loadLibrary, loadArtist, fetchLyrics, LYR_STATE, LYR_PLAIN, PLAYS, get LYRICS(){return LYRICS;}, lyPos, seekTo, getHist:()=>LIB.history};
+window.__eva = {createPlaylist, nreq, get S(){return S;}, TR, ALB, ART, TRACKS, HISTORY, LIKED, PLAYLISTS, LIB, saveLib, rid, nowIso, rowMeta, meta, E, ic, ingestAll, api, playTrack, nextTrack, prevTrack, togglePlay, toggleLike, isLiked, audio, toast, refresh, refreshAll, applyTheme, reaccent, saveSettings, go, art, artHi, hslOf, artistTracks, loadLibrary, loadArtist, fetchLyrics, LYR_STATE, LYR_PLAIN, PLAYS, get LYRICS(){return LYRICS;}, lyPos, seekTo, getHist:()=>LIB.history};
 window.evaOnLogin = function(){ try { refresh('appearance'); toast('Signed in'); } catch(e){} };
 window.evaBack = function(){ if (window.evaX && evaX.isOpen()){ evaX.close(); return true; } if (window.evaAuth && evaAuth.isOpen()){ evaAuth.close(); return true; } if (S.sheet || S.player || S.stack.length){ back(); return true; } return false; };
 window.addEventListener('hashchange', ()=>{
