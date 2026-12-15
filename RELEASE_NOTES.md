@@ -1,4 +1,4 @@
 # Eva Music
-## New on Home
-- This or that: swipe through 10 song previews, keep the ones you like, and save them as a playlist.
-- Your music galaxy: every artist you play becomes a star. Bigger stars are the ones you play most. Tap a star to play that artist.
+## Fixed
+- Your music galaxy no longer flickers or goes blank, and long artist lists show only the main artist.
+- This or that: sharper cover art, and the black patches on the card are gone.
