@@ -747,8 +747,9 @@ st2.textContent = `
 .xswipe .card{width:min(78vw,320px);background:var(--s1);border-radius:28px;padding:14px 14px 18px;border:1px solid var(--s3);user-select:none;touch-action:none}
 .xswipe .card img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:20px;display:block;background:var(--s3)}
 .xswipe .card h3{margin:14px 6px 2px;font-size:19px;line-height:1.25}.xswipe .card p{margin:0 6px;color:var(--ink-2);font-size:14px}
-.xswipe .prog{height:4px;border-radius:2px;background:var(--s3);margin:14px 6px 0;overflow:hidden}.xswipe .prog i{display:block;height:100%;width:0;background:var(--acc)}
-.xswipe .prog.go i{width:100%;transition:width 20s linear}
+.xswipe .prog{height:4px;border-radius:2px;background:var(--s3);margin:14px 6px 0;overflow:hidden}.xswipe .prog i{display:block;height:100%;width:100%;background:var(--acc);transform:scaleX(0);transform-origin:left}
+.xswipe .prog.go i{transform:scaleX(1);transition:transform 20s linear}
+.xswipe,.xgx{animation:none}
 .xswipe .acts{display:flex;gap:18px;padding:6px 0 calc(22px + env(safe-area-inset-bottom,0px))}
 .xswipe .acts button{width:76px;height:76px;border-radius:50%;border:0;font-family:inherit;cursor:pointer;display:grid;place-items:center;background:var(--s2);color:var(--ink)}
 .xswipe .acts .keep{background:var(--acc);color:var(--acc-ink,#fff)}
@@ -762,7 +763,7 @@ document.head.appendChild(st2);
 
 function homeTail(){
   return `<div class="xhomecards"><button class="xhc hsw" data-act="x" data-v="swipe"><b>This or that</b><span>Swipe 10 song previews. Eva builds a playlist from the ones you keep.</span></button>
-  <button class="xhc hgx" data-act="x" data-v="galaxy"><span class="dots"><i style="left:86%;top:12%;width:10px;height:10px;box-shadow:0 0 14px #e0576f"></i><i style="left:90%;top:36%;width:5px;height:5px"></i><i style="left:94%;top:30%;width:4px;height:4px"></i></span><b>Your music galaxy</b><span>Every artist you play, as a star. Tap one to listen.</span></button></div>`;
+  <button class="xhc hgx" data-act="x" data-v="galaxy"><b>Your music galaxy</b><span>Every artist you play, as a star. Tap one to listen.</span></button></div>`;
 }
 
 /* ---- this or that ---- */
@@ -774,24 +775,27 @@ function openSwipe(){
   const pool = shuffle([...new Set([...(x.S.trending || []), ...x.HISTORY, ...Object.keys(x.TR)])].filter(id => x.TR[id] && !x.isLiked(id))).slice(0, 10);
   if (pool.length < 3) return toast('Play or search a few songs first, then try again');
   const st = { i: 0, kept: [] };
-  show('xswipe', head('This or that'), () => { swStop(); });
+  show('xswipe', head('This or that') + `<div class="cnt" id="swcnt" style="text-align:center"></div><div class="stage" id="swst"></div>
+    <div class="acts"><button data-sk aria-label="Skip this song">${svg('x', 30, 2.4)}</button><button class="keep" data-kp aria-label="Keep this song">${svg('heart', 30, 2.2)}</button></div>`, () => { swStop(); });
+  $('[data-sk]', ov).addEventListener('click', () => decide(false));
+  $('[data-kp]', ov).addEventListener('click', () => decide(true));
+  let busy = false;
   const render = () => {
+    busy = false;
     if (st.i >= pool.length) return finish();
     const id = pool[st.i], t = x.TR[id], al = x.ALB[t.al] || {}, ar = (x.ART[t.ar] || {}).name || '';
-    ov.innerHTML = head('This or that') + `<div class="cnt" style="text-align:center">${st.i + 1} of ${pool.length} · ${st.kept.length} kept</div>
-      <div class="stage"><div class="card" id="swc"><img alt="" ${x.artHi(al, 800)}><h3>${esc(t.title)}</h3><p>${esc(ar)}</p><div class="prog" id="swp"><i></i></div></div></div>
-      <div class="acts"><button data-sk aria-label="Skip this song">${svg('x', 30, 2.4)}</button><button class="keep" data-kp aria-label="Keep this song">${svg('heart', 30, 2.2)}</button></div>`;
-    const c = $('[data-xclose]', ov); if (c) c.addEventListener('click', close);
-    $('[data-sk]', ov).addEventListener('click', () => decide(false));
-    $('[data-kp]', ov).addEventListener('click', () => decide(true));
+    const main = ar.split(/\s*(?:,|&)\s*/)[0];
+    $('#swcnt', ov).textContent = (st.i + 1) + ' of ' + pool.length + ' · ' + st.kept.length + ' kept';
+    $('#swst', ov).innerHTML = `<div class="card" id="swc"><img alt="" ${x.artHi(al, 800)}><h3>${esc(t.title)}</h3><p>${esc(main)}</p><div class="prog" id="swp"><i></i></div></div>`;
     swPlay(id);
     drag($('#swc', ov), decide);
   };
   const decide = keep => {
+    if (busy || st.i >= pool.length) return; busy = true;
     const id = pool[st.i]; if (keep) st.kept.push(id);
     const c = $('#swc', ov);
-    if (c){ c.style.transition = 'transform .22s,opacity .22s'; c.style.transform = `translateX(${keep ? 140 : -140}%) rotate(${keep ? 18 : -18}deg)`; c.style.opacity = '0'; }
-    clearTimeout(swT); st.i++; setTimeout(render, 220);
+    if (c){ c.style.transition = 'transform .2s,opacity .2s'; c.style.transform = `translateX(${keep ? 130 : -130}%)`; c.style.opacity = '0'; }
+    clearTimeout(swT); st.i++; setTimeout(render, 210);
   };
   const finish = () => {
     swStop();
@@ -822,7 +826,7 @@ function drag(el, decide){
   if (!el) return;
   let sx = 0, on = false;
   el.addEventListener('pointerdown', e => { on = true; sx = e.clientX; el.setPointerCapture(e.pointerId); el.style.transition = 'none'; });
-  el.addEventListener('pointermove', e => { if (!on) return; const dx = e.clientX - sx; el.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; });
+  el.addEventListener('pointermove', e => { if (!on) return; const dx = e.clientX - sx; el.style.transform = `translateX(${dx}px)`; });
   const end = e => { if (!on) return; on = false; const dx = e.clientX - sx; if (Math.abs(dx) > 90) decide(dx > 0); else { el.style.transition = 'transform .2s'; el.style.transform = ''; } };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
 }
@@ -844,11 +848,11 @@ function openGalaxy(){
   const max = stars.length ? stars[0].n : 1;
   show('xgx', head('Your music galaxy') + (stars.length ? '<canvas id="gxc"></canvas><div class="info" id="gxi" hidden></div>' : '<div class="xbody"><p class="xsub" style="color:#c8d0e0;margin-top:30px">Your galaxy is empty. Play a few songs and every artist you listen to appears here as a star. The more you play them, the bigger and brighter they shine.</p></div>'), () => { cancelAnimationFrame(gxRaf); });
   if (!stars.length) return;
-  const cv = $('#gxc', ov), cx = cv.getContext('2d'), info = $('#gxi', ov);
+  const cv = $('#gxc', ov), cx = cv.getContext('2d', { willReadFrequently: true }), info = $('#gxi', ov);
   let W = 0, H = 0, ox = 0, oy = 0, sel = null, moved = 0;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dust = [...Array(70)].map((_, i) => ({ x: ((i * 9301 + 49297) % 233280) / 233280, y: ((i * 2713 + 17011) % 233280) / 233280, r: (i % 3) * .5 + .4 }));
-  const fit = () => { const dpr = Math.min(devicePixelRatio || 1, 2); W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cx.setTransform(dpr, 0, 0, dpr, 0, 0); if (reduce) draw(0); };
+  const fit = () => { const dpr = Math.min(devicePixelRatio || 1, 1.5); W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cx.setTransform(dpr, 0, 0, dpr, 0, 0); if (reduce) draw(0); };
   const rr = s => 5 + 17 * Math.sqrt(s.n / max);
   stars.forEach(s => {
     const r = rr(s) * 3, c = document.createElement('canvas'); c.width = c.height = Math.ceil(r * 2); const g = c.getContext('2d');

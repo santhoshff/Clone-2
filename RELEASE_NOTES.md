@@ -1,4 +1,5 @@
 # Eva Music
 ## Fixed
-- Your music galaxy no longer flickers or goes blank, and long artist lists show only the main artist.
-- This or that: sharper cover art, and the black patches on the card are gone.
+- Removed the screen glitches (missing pieces, blank flashes) on Home, This or that, Your music galaxy and the update dialog.
+- Recently played cards are lighter, so the phone's graphics keep up.
+- The page behind a full-screen screen is now paused while it is open.
