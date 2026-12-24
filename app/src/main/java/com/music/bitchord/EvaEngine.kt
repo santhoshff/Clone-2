@@ -53,6 +53,12 @@ class EvaEngine(private val activity: android.app.Activity, private val web: Web
     private var controller: MediaController? = null
     private var pending: Song? = null
 
+    // The page's id for the song it asked for, and the id the player currently uses for it.
+    // A version swap (e.g. "Full track") changes the player's id; the page must keep seeing its own.
+    private var pageId: String? = null
+    private var nativeId: String? = null
+    private var nativeSeen = false
+
     private val ticker = object : Runnable {
         override fun run() {
             pushState()
@@ -579,6 +585,7 @@ class EvaEngine(private val activity: android.app.Activity, private val web: Web
     }
 
     private fun startPlayback(song: Song) {
+        pageId = song.videoId; nativeId = song.videoId; nativeSeen = false
         val c = controller
         if (c == null) { pending = song; return }
         scope.launch(Dispatchers.Main) { c.playSongs(listOf(song), 0) }
@@ -588,6 +595,15 @@ class EvaEngine(private val activity: android.app.Activity, private val web: Web
     @JavascriptInterface fun pause() { main.post { controller?.pause() } }
     @JavascriptInterface fun seek(ms: Long) { main.post { controller?.seekTo(ms) } }
 
+    /** The id to tell the page: its own id for the song it asked for, even after the player swapped versions. */
+    private fun reportedId(cur: String): String {
+        val page = pageId ?: return cur
+        if (cur == nativeId) { nativeSeen = true; return page }
+        // The player was showing our song and now shows another id without the page asking: a version swap.
+        if (nativeSeen && cur.isNotEmpty()) { nativeId = cur; return page }
+        return cur   // still the previous song: the page ignores these updates
+    }
+
     private fun pushState(error: String? = null) {
         val c = controller ?: return
         val o = JSONObject()
@@ -595,7 +611,7 @@ class EvaEngine(private val activity: android.app.Activity, private val web: Web
             .put("pos", c.currentPosition.coerceAtLeast(0))
             .put("dur", if (c.duration > 0) c.duration else 0)
             .put("state", c.playbackState)
-            .put("id", c.currentMediaItem?.mediaId ?: "")
+            .put("id", reportedId(c.currentMediaItem?.mediaId ?: ""))
         if (error != null) o.put("error", error)
         web.post { web.evaluateJavascript("window.__evaState&&window.__evaState(${o})", null) }
     }
