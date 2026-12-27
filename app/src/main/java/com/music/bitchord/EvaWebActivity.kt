@@ -139,6 +139,8 @@ class EvaWebActivity : AppCompatActivity() {
         super.onRequestPermissionsResult(code, perms, res)
         if (code == 901 && res.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
             web.evaluateJavascript("(window.evaX&&evaX.retryListen&&evaX.retryListen())", null)
+        if (code == 902)
+            web.evaluateJavascript("(window.evaX&&evaX.micResult&&evaX.micResult(" + (res.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) + "))", null)
     }
 
     override fun onNewIntent(intent: Intent) {

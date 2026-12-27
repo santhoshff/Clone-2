@@ -102,6 +102,8 @@ class EvaEngine(private val activity: android.app.Activity, private val web: Web
         EvaBridge.onPrev = null
         EvaBridge.onLike = null
         stopListen()
+        runCatching { stopRec() }
+        stopTake()
         main.removeCallbacks(ticker)
         controller?.removeListener(listener)
         future?.let { MediaController.releaseFuture(it) }
@@ -463,6 +465,102 @@ class EvaEngine(private val activity: android.app.Activity, private val web: Web
     }
 
     private fun jsCall(js: String) { web.post { web.evaluateJavascript(js, null) } }
+
+
+    // ---------- sing along and record ----------
+
+    private var rec: android.media.MediaRecorder? = null
+    private var recFile: java.io.File? = null
+    private var recStart = 0L
+    private var takePlayer: android.media.MediaPlayer? = null
+
+    private fun takesDir() = java.io.File(activity.filesDir, "takes").apply { mkdirs() }
+    private fun takeFile(name: String) = java.io.File(takesDir(), java.io.File(name).name)
+
+    @JavascriptInterface
+    fun micOk(): Boolean =
+        activity.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    @JavascriptInterface
+    fun askMic() { main.post { activity.requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 902) } }
+
+    /** Starts recording the voice. Returns "ok", "perm", or a short error message. */
+    @JavascriptInterface
+    fun startRec(): String {
+        if (!micOk()) return "perm"
+        stopRec()
+        stopListen()
+        return try {
+            val f = java.io.File(takesDir(), "take_" + System.currentTimeMillis() + ".m4a")
+            @Suppress("DEPRECATION")
+            val r = if (android.os.Build.VERSION.SDK_INT >= 31) android.media.MediaRecorder(activity) else android.media.MediaRecorder()
+            r.setAudioSource(android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+            r.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+            r.setAudioEncodingBitRate(128000)
+            r.setAudioSamplingRate(44100)
+            r.setOutputFile(f.absolutePath)
+            r.prepare(); r.start()
+            rec = r; recFile = f; recStart = android.os.SystemClock.elapsedRealtime()
+            "ok"
+        } catch (e: Exception) {
+            rec?.release(); rec = null; recFile = null
+            "Could not start the microphone. Another app may be using it."
+        }
+    }
+
+    /** Stops recording. Returns {"file","ms"} or "" if nothing was recorded. */
+    @JavascriptInterface
+    fun stopRec(): String {
+        val r = rec ?: return ""
+        val f = recFile
+        rec = null; recFile = null
+        val ms = android.os.SystemClock.elapsedRealtime() - recStart
+        return try {
+            r.stop(); r.release()
+            if (f == null) "" else JSONObject().put("file", f.name).put("ms", ms).toString()
+        } catch (e: Exception) {
+            runCatching { r.release() }; f?.delete(); ""
+        }
+    }
+
+    @JavascriptInterface
+    fun playTake(name: String) {
+        main.post {
+            stopTake()
+            val f = takeFile(name); if (!f.exists()) return@post
+            val p = android.media.MediaPlayer()
+            try {
+                p.setDataSource(f.absolutePath)
+                p.setOnCompletionListener { jsCall("window.__evaTakeEnd&&window.__evaTakeEnd()") }
+                p.prepare(); p.start(); takePlayer = p
+            } catch (e: Exception) { runCatching { p.release() } }
+        }
+    }
+
+    @JavascriptInterface
+    fun stopTake() { main.post { takePlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }; takePlayer = null } }
+
+    @JavascriptInterface
+    fun deleteTake(name: String) { takeFile(name).delete() }
+
+    @JavascriptInterface
+    fun shareTake(name: String, title: String) {
+        main.post {
+            val f = takeFile(name); if (!f.exists()) return@post
+            try {
+                val dir = java.io.File(activity.cacheDir, "shared").apply { mkdirs() }
+                val safe = title.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { "My take" }
+                val out = java.io.File(dir, "$safe.m4a"); f.copyTo(out, overwrite = true)
+                val uri = androidx.core.content.FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", out)
+                val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("audio/mp4")
+                    .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    .putExtra(android.content.Intent.EXTRA_TEXT, "My take on $title, recorded on Eva Music")
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                activity.startActivity(android.content.Intent.createChooser(i, "Share my take"))
+            } catch (e: Exception) { jsCall("window.evaX&&evaX.toast&&evaX.toast('Could not share the recording')") }
+        }
+    }
 
     // ---------- data requests ----------
 

@@ -18,6 +18,7 @@ const nreq = (m, a) => X().nreq(m, a);
 /* ---------- icons (inline, small) ---------- */
 const I = {
   car: '<path d="M5 16V11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11v5M5 16h14M5 16v2.5M19 16v2.5"/><circle cx="8" cy="13.5" r=".9"/><circle cx="16" cy="13.5" r=".9"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2.5"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   mix: '<path d="M4 7h4l8 10h4M4 17h4l2.5-3M13.5 10 16 7h4M18 5l2 2-2 2M18 15l2 2-2 2"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -645,6 +646,10 @@ function rows(){
 }
 function open(v){
   if (!v) return;
+  if (v.indexOf('sing:') === 0) return openSing(v.slice(5));
+  if (v.indexOf('takeplay:') === 0) return takeAct('play', +v.slice(9));
+  if (v.indexOf('takeshare:') === 0) return takeAct('share', +v.slice(10));
+  if (v.indexOf('takedel:') === 0) return takeAct('del', +v.slice(8));
   if (v === 'swipe') return openSwipe();
   if (v === 'galaxy') return openGalaxy();
   if (v.indexOf('dl:') === 0) return dl(v.slice(3));
@@ -898,7 +903,168 @@ function openGalaxy(){
   if (reduce) draw(0);
 }
 
-window.evaX = { homeTail, dl, dlLabel, dlRows, retryListen(){ if (lastCb && ov) listen(lastCb); }, chips, rows, open, followBar, albums, close, isOpen, car: openCar, beforeTheme(){} };
+
+/* =========================================================
+   20. Sing along and record (the Sing tab)
+   ========================================================= */
+const st3 = document.createElement('style');
+st3.textContent = `
+.sg{padding:4px 16px 150px}
+.sg h3{margin:18px 4px 10px;font-size:16px;color:var(--ink-2);font-weight:600}
+.sg-note{margin:0 4px 6px;font-size:13.5px;color:var(--ink-2);line-height:1.45}
+.sg-row{display:flex;align-items:center;gap:12px;width:100%;border:0;background:var(--s1);color:var(--ink);border-radius:20px;padding:10px 12px;margin:0 0 8px;font-family:inherit;text-align:left;cursor:pointer;min-height:68px}
+.sg-row img{width:48px;height:48px;border-radius:12px;object-fit:cover;flex:none;background:var(--s3)}
+.sg-row .tx{flex:1;min-width:0}.sg-row .tx b{display:block;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sg-row .tx span{display:block;font-size:13px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sg-go{flex:none;min-width:44px;height:44px;border-radius:22px;border:0;background:var(--acc-c,var(--acc));color:var(--on-acc-c,#10131a);font:600 14px inherit;font-family:inherit;padding:0 16px;display:grid;place-items:center}
+.sg-take{background:var(--s1);border-radius:22px;padding:12px 14px;margin:0 0 10px}
+.sg-take .tx b{display:block;font-size:15.5px}.sg-take .tx span{font-size:13px;color:var(--ink-2)}
+.sg-acts{display:flex;gap:8px;margin-top:10px}.sg-acts button{flex:1;min-height:44px;border-radius:14px;border:0;background:var(--s2);color:var(--ink);font:600 14px inherit;font-family:inherit;cursor:pointer}
+.sg-acts button.pri{background:var(--acc-c,var(--acc));color:var(--on-acc-c,#10131a)}
+.xsing{align-items:center;text-align:center}
+.xsing .lines2{flex:1;width:100%;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:0 22px;overflow:hidden}
+.xsing .l2{font-size:20px;line-height:1.3;color:var(--ink-3);transition:color .2s}
+.xsing .l2.on{font-size:27px;font-weight:700;color:var(--ink-hi,#fff)}
+.xsing .rec{width:104px;height:104px;border-radius:52px;border:0;background:var(--acc-c,var(--acc));color:var(--on-acc-c,#10131a);display:grid;place-items:center;cursor:pointer;margin:8px 0}
+.xsing .rec.live{background:#d9384f;color:#fff}
+.xsing .tm{font:700 22px inherit;font-family:inherit;font-variant-numeric:tabular-nums;min-height:30px}
+.xsing .st{color:var(--ink-2);font-size:14px;padding:0 24px;min-height:20px}
+.xsing .foot{padding:6px 24px calc(22px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;gap:4px;width:100%}
+.xsing .two{display:flex;gap:10px;width:100%;margin-top:10px}.xsing .two button{flex:1}
+`;
+document.head.appendChild(st3);
+
+const takes = () => { try { const a = JSON.parse(LS.get('eva.takes', '[]')); return Array.isArray(a) ? a : []; } catch(e){ return []; } };
+const saveTakes = a => { try { LS.set('eva.takes', JSON.stringify(a)); } catch(e){} };
+const mmss = ms => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+function singView(){
+  const x = X(), seen = new Set(), ids = [];
+  const add = id => { if (id && x.TR[id] && !seen.has(id)){ seen.add(id); ids.push(id); } };
+  add(x.S.cur);
+  (x.recent10 ? x.recent10() : []).forEach(add);
+  x.TRACKS.filter(t => x.isLiked(t.id)).slice(0, 10).forEach(t => add(t.id));
+  const list = ids.slice(0, 14);
+  const row = id => { const t = x.TR[id], al = x.ALB[t.al] || {}, ar = (x.ART[t.ar] || {}).name || '';
+    return `<button class="sg-row" data-act="x" data-v="sing:${esc(id)}"><img alt="" ${x.artHi(al, 160)}><span class="tx"><b>${esc(t.title)}${id === x.S.cur ? ' · now playing' : ''}</b><span>${esc(ar)}</span></span><span class="sg-go">Sing</span></button>`; };
+  const tk = takes();
+  return `<div class="sg"><p class="sg-note">Pick a song. Eva plays it with the words and records your voice. For the cleanest sound, use headphones.</p>
+    <h3>Pick a song</h3>${list.length ? list.map(row).join('') : '<p class="sg-note">Play or like a few songs and they appear here. You can also search for a song and play it first.</p>'}
+    <h3>Your takes</h3>${tk.length ? tk.map((k, i) => `<div class="sg-take"><div class="tx"><b>${esc(k.title)}</b><span>${esc(k.artist || '')} · ${mmss(k.ms)} · ${esc(k.date)}</span></div>
+      <div class="sg-acts"><button class="pri" data-act="x" data-v="takeplay:${i}">Listen</button><button data-act="x" data-v="takeshare:${i}">Share</button><button data-act="x" data-v="takedel:${i}" aria-label="Delete this take">Delete</button></div></div>`).join('') : '<p class="sg-note">Nothing recorded yet. Your takes are saved on this phone.</p>'}</div>`;
+}
+
+let sgTimer = 0, sgRec = false, sgTake = false, sgWait = 0;
+function sgCleanup(){
+  clearInterval(sgTimer); clearInterval(sgWait); sgTimer = sgWait = 0;
+  try { if (NATIVE){ if (sgRec) EvaNative.stopRec(); EvaNative.stopTake(); } } catch(e){}
+  sgRec = sgTake = false;
+  try { const x = X(); if (x.S.playing) x.togglePlay(); } catch(e){}
+}
+function waitForSong(x, from, ok, fail){
+  let n = 0; clearInterval(sgWait);
+  sgWait = setInterval(() => {
+    n++;
+    if (!x.audio.paused && x.audio.currentTime >= from + .05){ clearInterval(sgWait); sgWait = 0; ok(x.audio.currentTime); }
+    else if (n > 250){ clearInterval(sgWait); sgWait = 0; fail(); }
+  }, 100);
+}
+function openSing(id){
+  const x = X(), t = x.TR[id]; if (!t) return;
+  if (!NATIVE) return toast('Recording needs the Android app');
+  const ar = (x.ART[t.ar] || {}).name || '';
+  const mic = svg('mic', 44, 2);
+  show('xsing', head(esc(t.title), '') + `<div class="lines2" id="sgl"><div class="l2">Getting the words…</div></div>
+    <div class="foot"><div class="tm" id="sgt"></div><button class="rec" id="sgr" aria-label="Start singing">${mic}</button><div class="st" id="sgs">Tap the microphone. The song starts and Eva records you.</div></div>`, () => { clearInterval(view); sgCleanup(); });
+  const st = m => { const e = $('#sgs', ov); if (e) e.textContent = m; };
+  const lines = () => x.LYRICS[id];
+  x.fetchLyrics(id);
+  let lastI = -2;
+  const paint = () => {
+    const box = $('#sgl', ov); if (!box) return;
+    const L = lines();
+    if (!L || !L.length){
+      if (box.dataset.k !== 'n'){ box.dataset.k = 'n'; box.innerHTML = '<div class="l2 on" style="font-size:20px">' + (x.LYR_STATE[id] && x.LYR_STATE[id] !== 'loading' ? 'No timed words for this song. You can still record.' : 'Getting the words…') + '</div>'; }
+      return;
+    }
+    const tm = x.audio.currentTime; let i = -1;
+    for (let k = 0; k < L.length; k++){ if (L[k][0] <= tm + .15) i = k; else break; }
+    if (i === lastI && box.dataset.k === 'l') return;
+    lastI = i; box.dataset.k = 'l';
+    const g = j => L[j] ? esc(L[j][1]) : '';
+    box.innerHTML = `<div class="l2">${g(i - 1)}</div><div class="l2 on">${i < 0 ? 'Ready when you are' : g(i)}</div><div class="l2">${g(i + 1)}</div><div class="l2">${g(i + 2)}</div>`;
+  };
+  const view = setInterval(paint, 150); const prevClose = close;
+  const state = { rec: false, t0: 0, off: 0 };
+  const btn = $('#sgr', ov);
+  const done = take => {
+    const f = $('.foot', ov); if (!f) return;
+    f.innerHTML = `<div class="tm">Saved · ${mmss(take.ms)}</div><div class="st">Your take is saved in Sing, under Your takes.</div>
+      <div class="two"><button class="xbtn pri" id="sgl2" style="min-height:52px">Listen back</button><button class="xbtn" id="sga" style="min-height:52px">Record again</button></div>
+      <button class="xbtn" id="sgd" style="width:100%;min-height:52px;margin-top:10px">Done</button>`;
+    $('#sgl2', ov).addEventListener('click', () => { close(); playTakeUI(take); });
+    $('#sga', ov).addEventListener('click', () => { close(); openSing(id); });
+    $('#sgd', ov).addEventListener('click', () => { close(); });
+  };
+  const stop = auto => {
+    if (!sgRec) return; sgRec = false; clearInterval(sgTimer); sgTimer = 0;
+    let r = ''; try { r = EvaNative.stopRec(); } catch(e){}
+    try { if (x.S.playing) x.togglePlay(); } catch(e){}
+    clearInterval(view);
+    let j = null; try { j = r ? JSON.parse(r) : null; } catch(e){}
+    if (!j || j.ms < 3000){ if (j) try { EvaNative.deleteTake(j.file); } catch(e){} toast('That was too short to save. Try again.'); close(); return; }
+    const d = new Date();
+    const take = { id, title: t.title, artist: ar, file: j.file, ms: j.ms, off: state.off, date: d.getDate() + ' ' + d.toLocaleString('en', { month: 'short' }) };
+    const a = takes(); a.unshift(take); saveTakes(a.slice(0, 30));
+    done(take); try { X().refresh(); } catch(e){}
+  };
+  const begin = () => {
+    btn.disabled = true; st('Getting the song ready…');
+    x.playTrack(id, [id], 'sing');
+    waitForSong(x, 0, pos => {
+      let r = ''; try { r = EvaNative.startRec(); } catch(e){ r = 'Could not start the microphone.'; }
+      if (r !== 'ok'){ try { if (x.S.playing) x.togglePlay(); } catch(e){} btn.disabled = false; if (r === 'perm'){ askMic(); st('Allow the microphone, then tap again.'); } else st(r); return; }
+      sgRec = true; state.off = pos; state.t0 = Date.now();
+      btn.disabled = false; btn.classList.add('live'); btn.setAttribute('aria-label', 'Stop recording'); btn.innerHTML = svg('stop', 40, 2);
+      st('Recording. Tap to stop, or sing to the end.');
+      sgTimer = setInterval(() => {
+        const e = $('#sgt', ov); if (e) e.textContent = mmss(Date.now() - state.t0);
+        const d = x.audio.duration; if (isFinite(d) && x.audio.currentTime >= d - .4) stop(true);
+        if (x.audio.ended) stop(true);
+      }, 250);
+    }, () => { btn.disabled = false; st('The song did not start. Check your connection and try again.'); });
+  };
+  btn.addEventListener('click', () => {
+    if (sgRec) return stop(false);
+    let ok = false; try { ok = EvaNative.micOk(); } catch(e){}
+    if (!ok){ askMic(); return st('Allow the microphone, then tap again.'); }
+    begin();
+  });
+}
+function askMic(){ try { EvaNative.askMic(); } catch(e){} }
+function micResult(ok){ if (!isOpen()) return; const e = $('#sgs', ov); if (e) e.textContent = ok ? 'Microphone allowed. Tap the microphone to start.' : 'Without the microphone Eva cannot record you. Allow it in Android settings.'; }
+
+function playTakeUI(take){
+  const x = X();
+  show('xsing', head(esc(take.title), '') + `<div class="lines2"><div class="l2 on" style="font-size:22px">Your take</div><div class="l2">${esc(take.artist || '')}</div></div>
+    <div class="foot"><div class="tm" id="spt">0:00</div><button class="rec live" id="spb" aria-label="Stop">${svg('stop', 40, 2)}</button><div class="st" id="sps">Getting the song ready…</div></div>`, () => sgCleanup());
+  x.playTrack(take.id, [take.id], 'sing');
+  const t0 = { v: 0 };
+  waitForSong(x, take.off || 0, () => {
+    try { EvaNative.playTake(take.file); sgTake = true; } catch(e){}
+    t0.v = Date.now(); const s = $('#sps', ov); if (s) s.textContent = 'Playing your voice with the song.';
+    sgTimer = setInterval(() => { const e = $('#spt', ov); if (e) e.textContent = mmss(Date.now() - t0.v); if (Date.now() - t0.v > take.ms + 600) close(); }, 300);
+  }, () => { const s = $('#sps', ov); if (s) s.textContent = 'The song did not start. Check your connection.'; });
+  $('#spb', ov).addEventListener('click', () => close());
+}
+window.__evaTakeEnd = () => { if (isOpen()) close(); };
+function takeAct(kind, i){
+  const a = takes(), k = a[i]; if (!k) return;
+  if (kind === 'play') return playTakeUI(k);
+  if (kind === 'share'){ try { EvaNative.shareTake(k.file, k.title); } catch(e){ toast('Sharing needs the Android app'); } return; }
+  if (kind === 'del'){ try { EvaNative.deleteTake(k.file); } catch(e){} a.splice(i, 1); saveTakes(a); toast('Take deleted'); try { X().refresh(); } catch(e){} }
+}
+
+window.evaX = { singView, micResult, toast, homeTail, dl, dlLabel, dlRows, retryListen(){ if (lastCb && ov) listen(lastCb); }, chips, rows, open, followBar, albums, close, isOpen, car: openCar, beforeTheme(){} };
 
 /* background: count listening time for Wrapped, check new releases */
 setInterval(logTick, 1000);
