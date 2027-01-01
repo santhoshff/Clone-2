@@ -108,3 +108,8 @@ The APK is written to `app/build/outputs/apk/dev/debug/`. Requires JDK 21 and th
 
 Eva Music is free software under the GNU General Public License v3.0 (see `LICENSE`).
 Third-party components and their notices are listed in `NOTICE`.
+
+
+## Style options
+
+Settings > Style options lets you switch each feature between Classic and a second style: Automix and crossfade, a dial, light from the cover, cover prints, Verse and Constellations lyrics, a mascot, arrangeable Home, History by day, a listening portrait, glass folders, keep animation, playlist export, metal cards, widget style, liquid glass and an opening animation. New options are added in one list in `looks.js`.

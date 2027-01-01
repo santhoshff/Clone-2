@@ -706,7 +706,7 @@ Object.assign(S, {appIcon:'default', theme:'dark', scheme:'dark', amoled:true, a
   wbw:true, wavy:true, rotBg:true, lyMotion:true, lyProvider:'apple', lyOffset:0, lySize:100, lyHide:5, trLang:'app', musicVideo:true, btnNP:false, canvas:true, fullArt:true, gradBlur:true, canvasCell:true});
 const PERSIST = ['appIcon','theme','amoled','accent','customHex','signature','dynColor','bgTone','navM3','hideTabs','dynNP','appFont','boldFont','wbw','wavy','rotBg','lyMotion','lyProvider','lyOffset','lySize','lyHide','trLang','musicVideo','btnNP','canvas','fullArt','gradBlur','canvasCell','glass','glassLevel','lyricAnim','quality','automix','crossfade','scrobble'];
 function loadSettings(){ try { const o = JSON.parse(localStorage.getItem('eva.settings')||'{}'); PERSIST.forEach(k=>{ if (k in o && typeof o[k]===typeof S[k]) S[k]=o[k]; }); } catch(e){} }
-function saveSettings(){ try { const o = {}; PERSIST.forEach(k=>o[k]=S[k]); localStorage.setItem('eva.settings', JSON.stringify(o)); } catch(e){} }
+function saveSettings(){ try { window.evaL && evaL.applyMix(); const o = {}; PERSIST.forEach(k=>o[k]=S[k]); localStorage.setItem('eva.settings', JSON.stringify(o)); } catch(e){} }
 function applyTheme(){
   try { window.evaX && evaX.beforeTheme(S); } catch(e){}
   const dark = matchMedia('(prefers-color-scheme: dark)').matches;
@@ -1203,6 +1203,7 @@ async function fetchLyrics(id, opt){
   try {
     let r = await api(base + (opt.src?'&source='+encodeURIComponent(opt.src):''));
     all = r.all || all;
+    if (window.evaL){ evaL.seen(all.concat(r.src?[r.src]:[])); if (!opt.src && r.src && evaL.srcOff(r.src)){ const alt = all.find(a=>!evaL.srcOff(a)&&a!==r.src); if (alt){ tried.push(r.src); r = await api(base+'&source='+encodeURIComponent(alt)); } } }
     const check = x => { const txt = ((x.synced&&x.synced.length)?x.synced.map(l=>l.text):(x.lines||[])).join(' '); return {x, lang:scriptOf(txt), has:!!txt.trim()}; };
     let c = check(r); if (r.src) tried.push(r.src);
     best = c;
@@ -1331,12 +1332,11 @@ function homeView(){
   const list = homeList();
   return `<div class="hdr gut"><div class="hdr-row"><h1 class="wordmark">${logoBadge(S.appIcon)}Eva Music</h1>
       <div class="hdr-act"><button class="ibtn" data-go="discover" aria-label="Discover">${ic('explore')}</button><button class="ibtn" data-go="search" aria-label="Search">${ic('search')}</button><button class="avatar" data-go="preferences" aria-label="Preferences"><span>G</span></button></div></div></div>
-    ${window.evaX?evaX.chips():''}
-    ${viralSection()}
-    ${recent10().length?stackSection():''}
-    ${recent10().length?'':`<section class="listcard"><header><h2 class="h2">Trending</h2></header>
-      <div class="rows-flat">${list.length?list.map(id=>trackRow(TR[id],{hl:true,badge:true,list:'home'})).join(''):`<div class="empty">${S.loading?'Loading…':'Nothing here yet.<br>Search for a song to start listening.'}</div>`}</div></section>`}
-    ${window.evaX&&evaX.homeTail?evaX.homeTail():''}`;
+    ${(()=>{ const P={chips:window.evaX?evaX.chips():'', viral:viralSection(), recent:recent10().length?stackSection():'',
+      trend:recent10().length?'':`<section class="listcard"><header><h2 class="h2">Trending</h2></header>
+      <div class="rows-flat">${list.length?list.map(id=>trackRow(TR[id],{hl:true,badge:true,list:'home'})).join(''):`<div class="empty">${S.loading?'Loading…':'Nothing here yet.<br>Search for a song to start listening.'}</div>`}</div></section>`,
+      tail:window.evaX&&evaX.homeTail?evaX.homeTail():''};
+      return window.evaL?evaL.shelves(P):P.chips+P.viral+P.recent+P.trend+P.tail; })()}`;
 }
 function playlistsView(){
   const pls = allLists().slice();
@@ -1345,10 +1345,10 @@ function playlistsView(){
   const total = pls.reduce((n,p)=>n+p.tracks.length,0), realCount = pls.filter(p=>!p.virtual).length;
   return `<div class="hdr gut"><div class="hdr-row"><div><h1 class="title">Playlist</h1><div class="sub" style="margin-top:6px">${realCount} Playlists · ${total} Tracks</div></div>
       <div class="hdr-act"><button class="ibtn" style="background:none" data-act="new-pl" aria-label="Create playlist">${ic('add')}</button><button class="select" data-act="sheet" data-v="plsort">${ic('sort')}Sort</button></div></div></div>
-    <div class="pl-list">${pls.map(p=>{
+    ${window.evaL&&evaL.folders()?evaL.folderGrid(pls.map(p=>({id:p.id,name:p.name,n:p.tracks.length,arts:p.tracks.slice(0,3).map(t=>art(alOf(t)))}))):`<div class="pl-list">${pls.map(p=>{
       return `<div class="pl-card" data-go="playlist-${p.id}" role="button" tabindex="0"><img class="art" src="${art(alOf(p.tracks[0]))}" alt="">
         <div class="t"><b><span>${E(p.name)}</span>${p.pin?ic('pin'):''}</b><em>${p.tracks.length} tracks · ${E(p.date)}</em></div>
-        <button class="circ" data-act="play-pl" data-v="${p.id}" aria-label="Play ${E(p.name)}">${ic('play')}</button>${p.virtual?'':`<button class="dots" data-act="del-pl" data-v="${p.id}" aria-label="Delete ${E(p.name)}">${ic('trash')}</button>`}</div>`; }).join('')}</div>`;
+        <button class="circ" data-act="play-pl" data-v="${p.id}" aria-label="Play ${E(p.name)}">${ic('play')}</button>${p.virtual?'':`<button class="dots" data-act="del-pl" data-v="${p.id}" aria-label="Delete ${E(p.name)}">${ic('trash')}</button>`}</div>`; }).join('')}</div>`}`;
 }
 function createView(){
   return `<div class="hdr gut"><div class="hdr-row"><div><h1 class="title">Sing</h1><div class="sub" style="margin-top:6px">Sing along and record</div></div><span class="ibtn" style="background:var(--acc-c);color:var(--on-acc-c)">${ic('mic')}</span></div></div>${window.evaX&&evaX.singView?evaX.singView():''}`;
@@ -1365,6 +1365,7 @@ function playlistView(id){
       <div class="ttl gut"><h1 class="title">${E(p.name)}</h1><div class="sub">${p.tracks.length} songs • ${E(p.date)}</div></div></div>
     <div class="gut"><div class="actions"><button class="circ xl" data-act="play-pl" data-v="${p.id}" data-shuf="1" aria-label="Shuffle play">${ic('shuffle')}</button><button class="btn-play" data-act="play-pl" data-v="${p.id}">${ic('play')}Play</button></div>
       <div class="sortbar"><button class="sortbtn" data-act="sort-detail" data-v="${p.id}">${label}${ic('sort')}</button><span class="count">${p.tracks.length} tracks</span></div></div>
+    ${window.evaL?evaL.plActions(p):''}
     <div class="gut rows-flat" style="padding-inline:max(8px,env(safe-area-inset-left,0px))">${list.length?list.map((id,i)=>trackRow(TR[id],{num:i+1,hl:true,list:'pl:'+p.id})).join(''):`<div class="empty">${p.mix&&!p.tracks.length?'Loading…':'No songs yet.<br>Use ⋯ on any song to add it here.'}</div>`}</div></div>`;
 }
 function artistView(id){
@@ -1440,6 +1441,7 @@ function prefsView(){
     ${set('palette','#1f3641','Appearance & Visuals','Theme, accent colour, lyrics and player look',ic('chev'),'data-go="appearance"')}
     ${set('lyrics','#2a2438','Lyrics Animation',(S.lyricAnim==='fluid'?'Apple Fluid • Smooth spring scaling with dynamic focal tracking':'Simple • Plain highlight, no scaling'),ic('chev'),'data-act="sheet" data-v="lyricanim"')}
     ${set('eq','#232a2f','Equalizer','Preset: '+S.eqPreset+' • 5 bands',ic('chev'),'data-act="sheet" data-v="eq"')}
+    ${window.evaL?evaL.row():''}
     <div class="group-h">Playback</div>
     ${set('hq','#1f3641','Streaming Quality',QUALITY[S.quality].n+' • '+QUALITY[S.quality].b.toLowerCase(),ic('chev'),'data-act="sheet" data-v="quality"')}
     ${set('nextq','#2a3326','Automix','Blend tracks with beat-matched transitions',sw(S.automix),'data-act="toggle" data-v="automix" aria-checked="'+S.automix+'"')}
@@ -1652,9 +1654,11 @@ function buildPlayer(){
       <div class="ctrls"><button class="cb" data-act="prev" aria-label="Previous">${ic('prev')}</button><button class="cb main" id="ppBig" data-act="pp" aria-label="${S.playing?'Pause':'Play'}">${ic(S.playing?'pause':'play')}</button><button class="cb" data-act="next" aria-label="Next">${ic('next')}</button></div>
       <div class="p-bot"><button id="bShuf" class="${S.shuffle?'on':''}" data-act="shuffle" aria-label="Shuffle" aria-pressed="${S.shuffle}">${ic('shuffle')}</button><button class="q" data-act="sheet" data-v="quality" aria-label="Streaming quality"><span class="hq">HQ</span>${t.preview?'30s preview':'Full track'}</button><button id="bRep" class="${S.repeat!=='off'?'on':''}" data-act="repeat" aria-label="Repeat ${S.repeat}">${ic(S.repeat==='one'?'repeat1':'repeat')}</button></div></div>`;
   drawSeek(); syncLyrics(true); bumpIdle();
+  window.evaL && evaL.afterPlayer(player, t, al);
 }
 function drawSeek(){
   const el = $('#seekSvg'); if(!el) return;
+  if (window.evaL && evaL.dial(el, S.pos, dur(S.cur), S.playing)) return;
   const W = el.clientWidth || 340, H = 44, m = 8, p = clamp(S.pos/dur(S.cur), 0, 1), x = m + (W-2*m)*p, gap = 8;
   const b = Math.max(m, x-gap), amp = S.wavy && S.playing && !matchMedia('(prefers-reduced-motion:reduce)').matches ? Math.min(2.6, (b-m)/14) : 0, ph = performance.now()/280;
   let d = ''; for (let px=m; px<=b; px+=5){ d += (px===m?'M':'L') + px.toFixed(1) + ' ' + (H/2 + Math.sin(px/13 - ph)*amp).toFixed(1); }
@@ -1676,6 +1680,7 @@ function syncLyrics(force){
   karaoke();
 }
 function karaoke(){
+  window.evaL && evaL.lyTick();
   if (!S.lyrics) return; const lines = LYRICS[S.cur]; if (!lines) return;
   const on = $('#lyrics .ly.wbw.on'); if (!on) return;
   const i = +on.dataset.i, ep = lyPos(), start = lines[i][0], end = i+1 < lines.length ? lines[i+1][0] : start+6, span = Math.min(end-start, 7)*.88;
@@ -1777,7 +1782,7 @@ function sheetHTML(s){
       <button class="menu-row" data-act="addpl" data-v="${t.id}">${ic('add')}Add to playlist</button>
       ${s.pl?`<button class="menu-row" data-act="rm-from-pl" data-v="${t.id}" data-pl="${s.pl}">${ic('trash')}Remove from this playlist</button>`:''}
       <button class="menu-row" data-act="open-artist" data-v="${t.ar}">${ic('person')}Go to ${E(ART[t.ar].name)}</button>
-      ${window.evaX&&evaX.dl?`<button class="menu-row" data-act="x" data-v="dl:${t.id}">${ic('down')}${evaX.dlLabel(t.id)}</button>`:''}
+      ${window.evaX&&evaX.dl?`<button class="menu-row" data-act="x" data-v="dl:${t.id}">${ic('down')}${evaX.dlLabel(t.id)}</button>`:''}${window.evaL?evaL.songRow(t):''}
       ${S.cur===t.id&&window.evaX?`<button class="menu-row" data-act="x" data-v="karaoke">${ic('lyrics')}Karaoke mode</button><button class="menu-row" data-act="x" data-v="sleep">${ic('clock')}Sleep timer</button>`:''}`;
   }
   if (s.type==='addpl'){
@@ -1848,7 +1853,7 @@ window.evaCmd = function(c){
   else if (c==='like'){ if (S.cur) toggleLike(S.cur); }
   else if (c.indexOf('seek:')===0) seekTo(Number(c.slice(5))/1000);
 };
-window.__eva = {createPlaylist, recent10, nreq, get S(){return S;}, TR, ALB, ART, TRACKS, HISTORY, LIKED, PLAYLISTS, LIB, saveLib, rid, nowIso, rowMeta, meta, E, ic, ingestAll, api, playTrack, nextTrack, prevTrack, togglePlay, toggleLike, isLiked, audio, toast, refresh, refreshAll, applyTheme, reaccent, saveSettings, go, art, artHi, hslOf, artistTracks, loadLibrary, loadArtist, fetchLyrics, LYR_STATE, LYR_PLAIN, PLAYS, get LYRICS(){return LYRICS;}, lyPos, seekTo, getHist:()=>LIB.history};
+window.__eva = {rebuildPlayer:()=>buildPlayer(), createPlaylist, recent10, nreq, get S(){return S;}, TR, ALB, ART, TRACKS, HISTORY, LIKED, PLAYLISTS, LIB, saveLib, rid, nowIso, rowMeta, meta, E, ic, ingestAll, api, playTrack, nextTrack, prevTrack, togglePlay, toggleLike, isLiked, audio, toast, refresh, refreshAll, applyTheme, reaccent, saveSettings, go, art, artHi, hslOf, artistTracks, loadLibrary, loadArtist, fetchLyrics, LYR_STATE, LYR_PLAIN, PLAYS, get LYRICS(){return LYRICS;}, lyPos, seekTo, getHist:()=>LIB.history};
 window.evaOnLogin = function(){ try { refresh('appearance'); toast('Signed in'); } catch(e){} };
 window.evaBack = function(){ if (window.evaX && evaX.isOpen()){ evaX.close(); return true; } if (window.evaAuth && evaAuth.isOpen()){ evaAuth.close(); return true; } if (S.sheet || S.player || S.stack.length){ back(); return true; } return false; };
 window.addEventListener('hashchange', ()=>{
@@ -2325,4 +2330,5 @@ setTimeout(() => check(false), 4000);
 })();
 </script>
 <script src="features.js"></script>
+<script src="looks.js"></script>
 </body></html>

@@ -545,6 +545,54 @@ class EvaEngine(private val activity: android.app.Activity, private val web: Web
     fun deleteTake(name: String) { takeFile(name).delete() }
 
     @JavascriptInterface
+    fun setMix(mode: String) {
+        main.post {
+            when (mode) {
+                "auto" -> { AppSettings.setSmartFadeEnabled(true); AppSettings.setCrossfadeSeconds(6) }
+                "fade" -> { AppSettings.setSmartFadeEnabled(false); AppSettings.setCrossfadeSeconds(6) }
+                else -> { AppSettings.setSmartFadeEnabled(false); AppSettings.setCrossfadeSeconds(0) }
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun setWidgetStyle(style: String) { activity.getSharedPreferences("eva_looks", 0).edit().putString("widget", style).apply() }
+
+    private fun shareFile(f: java.io.File, mime: String, label: String) {
+        val uri = androidx.core.content.FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", f)
+        val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType(mime)
+            .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        activity.startActivity(android.content.Intent.createChooser(i, label))
+    }
+
+    /** Write a text file (playlist export) into the share cache and hand it to Android's share sheet. */
+    @JavascriptInterface
+    fun shareText(name: String, mime: String, text: String) {
+        main.post {
+            try {
+                val dir = java.io.File(activity.cacheDir, "shared").apply { mkdirs() }
+                val f = java.io.File(dir, name.replace(Regex("[^A-Za-z0-9 ._-]"), "").ifBlank { "export.txt" })
+                f.writeText(text)
+                shareFile(f, mime, "Share")
+            } catch (e: Exception) { jsCall("window.evaX&&evaX.toast&&evaX.toast('Could not share the file')") }
+        }
+    }
+
+    /** Share a PNG (metal card). [b64] is the base64 body of the image's data URL. */
+    @JavascriptInterface
+    fun shareImage(name: String, b64: String) {
+        main.post {
+            try {
+                val dir = java.io.File(activity.cacheDir, "shared").apply { mkdirs() }
+                val f = java.io.File(dir, name.replace(Regex("[^A-Za-z0-9 ._-]"), "").ifBlank { "card.png" })
+                f.writeBytes(android.util.Base64.decode(b64, android.util.Base64.DEFAULT))
+                shareFile(f, "image/png", "Share card")
+            } catch (e: Exception) { jsCall("window.evaX&&evaX.toast&&evaX.toast('Could not share the card')") }
+        }
+    }
+
+    @JavascriptInterface
     fun shareTake(name: String, title: String) {
         main.post {
             val f = takeFile(name); if (!f.exists()) return@post

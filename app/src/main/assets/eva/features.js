@@ -630,7 +630,7 @@ function openImport(){
    ========================================================= */
 const CHIPS = [['car', 'Car mode', 'car'], ['mic', 'Find a song', 'hum'], ['mix', 'Import', 'import'], ['star', 'Wrapped', 'wrapped'], ['palette', 'Themes', 'themes']];
 function chips(){
-  return `<div class="xchips" role="toolbar" aria-label="Quick tools">${CHIPS.map(([ic, l, v]) => `<button class="xchip" data-act="x" data-v="${v}">${svg(ic, 20, 2)}${l}</button>`).join('')}</div>`;
+  return `<div class="xchips" role="toolbar" aria-label="Quick tools">${CHIPS.map(([ic, l, v]) => `<button class="xchip" data-act="x" data-v="${v}">${svg(ic, 20, 2)}${l}</button>`).join('')}${window.evaL ? evaL.chips() : ''}</div>`;
 }
 function rows(){
   const row = (ic, t, s, v) => `<button class="set" data-s="${esc((t + ' ' + s).toLowerCase())}" data-act="x" data-v="${v}"><span class="tile t1">${svg(ic, 22, 2)}</span><span class="tx"><b>${t}</b><span>${s}</span></span></button>`;
@@ -642,10 +642,12 @@ function rows(){
     + row('mic2', 'Karaoke', 'Words light up in time. Turn the lead vocal down', 'karaoke')
     + row('star', 'Eva Wrapped', 'Your year in music', 'wrapped')
     + row('mix', 'Import playlists', 'Paste a link or a list of songs', 'import')
-    + row('moon', 'Sleep timer', 'Stop the music by itself', 'sleep');
+    + row('moon', 'Sleep timer', 'Stop the music by itself', 'sleep')
+    + (window.evaL ? evaL.rows() : '');
 }
 function open(v){
   if (!v) return;
+  if (window.evaL && evaL.route(v)) return;
   if (v.indexOf('sing:') === 0) return openSing(v.slice(5));
   if (v.indexOf('takeplay:') === 0) return takeAct('play', +v.slice(9));
   if (v.indexOf('takeshare:') === 0) return takeAct('share', +v.slice(10));
@@ -688,6 +690,7 @@ function dlStart(id){
   const al = x.ALB[t.al] || {};
   const body = { id, title: t.title, artist: (x.ART[t.ar] || {}).name || '', cover: x.art ? x.art(al) : '', dur: t.dur || 0, album: al.title || '' };
   dlState[id] = { st: 'queued', f: 0 };
+  try { window.evaL && evaL.keepFly(id); } catch(e){}
   try { EvaNative.download(JSON.stringify(body)); toast('Downloading ' + t.title); } catch(e){ toast('Could not start the download'); delete dlState[id]; }
 }
 function dl(id){
@@ -1064,7 +1067,7 @@ function takeAct(kind, i){
   if (kind === 'del'){ try { EvaNative.deleteTake(k.file); } catch(e){} a.splice(i, 1); saveTakes(a); toast('Take deleted'); try { X().refresh(); } catch(e){} }
 }
 
-window.evaX = { singView, micResult, toast, homeTail, dl, dlLabel, dlRows, retryListen(){ if (lastCb && ov) listen(lastCb); }, chips, rows, open, followBar, albums, close, isOpen, car: openCar, beforeTheme(){} };
+window.evaX = { ui: { show, head, svg, esc, close }, singView, micResult, toast, homeTail, dl, dlLabel, dlRows, retryListen(){ if (lastCb && ov) listen(lastCb); }, chips, rows, open, followBar, albums, close, isOpen, car: openCar, beforeTheme(){} };
 
 /* background: count listening time for Wrapped, check new releases */
 setInterval(logTick, 1000);

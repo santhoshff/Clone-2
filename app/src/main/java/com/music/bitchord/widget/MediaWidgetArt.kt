@@ -216,13 +216,21 @@ internal object MediaWidgetArt {
         }
         // Heavier than the player's 6–30%: that backdrop carries large type,
         // this one a 16sp title and thin glyphs, over sleeves that can be white.
+        val aether = context.getSharedPreferences("eva_looks", Context.MODE_PRIVATE).getString("widget", "classic") == "aether"
         canvas.drawRect(
             0f,
             0f,
             widthPx.toFloat(),
             heightPx.toFloat(),
             Paint().apply {
-                shader = LinearGradient(
+                shader = if (aether) {
+                    // Cover on the left, going out to black towards the keys on the right.
+                    LinearGradient(
+                        0f, 0f, widthPx.toFloat(), 0f,
+                        intArrayOf(0x00000000, 0x30000000, 0xF0000000.toInt(), 0xFF000000.toInt()),
+                        floatArrayOf(0f, 0.3f, 0.62f, 1f), Shader.TileMode.CLAMP,
+                    )
+                } else LinearGradient(
                     0f, 0f, 0f, heightPx.toFloat(),
                     0x40000000, 0x70000000, Shader.TileMode.CLAMP,
                 )
