@@ -63,12 +63,12 @@ function applyMix() { try { const S = X().S; EvaNative.setMix(S.automix ? 'auto'
 /* ---------- styles ---------- */
 const CSS = `
 .lk-seg{display:flex;gap:6px;padding:5px;background:var(--s2);border-radius:99px;margin:8px 0 6px}
-.lk-seg button{flex:1;min-height:42px;border:0;border-radius:99px;background:transparent;color:var(--ink-2);font:600 13.5px inherit;font-family:inherit;cursor:pointer;padding:0 6px}
+.lk-seg button{flex:1 1 0;display:flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;min-width:0;min-height:42px;border:0;border-radius:99px;background:transparent;color:var(--ink-2);font-weight:600;font-size:13.5px;font-family:inherit;cursor:pointer;padding:0 6px}
 .lk-seg button.on{background:var(--acc-c,var(--acc));color:var(--on-acc-c,#000)}
 .lk-item{padding:14px 0;border-bottom:1px solid var(--line,rgba(128,128,128,.2))}
 .lk-item h3{margin:0;font-size:16px}.lk-item p{margin:4px 0 0;font-size:13.5px;color:var(--ink-2);line-height:1.4}
-.lk-gh{font:650 13px inherit;font-family:inherit;color:var(--ink-2);margin:22px 0 0;letter-spacing:.02em}
-.lk-btn{margin-top:8px;min-height:42px;border-radius:12px;border:1px solid var(--acc-c,var(--acc));background:transparent;color:var(--ink);padding:0 14px;font:600 13.5px inherit;font-family:inherit;cursor:pointer}
+.lk-gh{font-weight:650;font-size:13px;font-family:inherit;color:var(--ink-2);margin:22px 0 0;letter-spacing:.02em}
+.lk-btn{display:inline-flex;align-items:center;justify-content:center;text-align:center;margin-top:8px;min-height:42px;border-radius:12px;border:1px solid var(--acc-c,var(--acc));background:transparent;color:var(--ink);padding:0 14px;font-weight:600;font-size:13.5px;font-family:inherit;cursor:pointer}
 /* player */
 .lk-mesh{position:absolute;inset:-10% -20% 30% -20%;z-index:0;pointer-events:none;opacity:.85}
 .lk-mesh i{position:absolute;width:62%;height:62%;border-radius:50%;filter:blur(46px);animation:lk-orb 22s linear infinite}
@@ -126,7 +126,7 @@ const CSS = `
 .lk-folder .fr{position:absolute;left:0;right:0;bottom:0;height:80px;border-radius:18px;padding:12px 14px;background:rgba(200,200,215,.16);border:1px solid rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.35);display:flex;flex-direction:column;justify-content:flex-end;backdrop-filter:blur(8px)}
 .lk-folder .fr b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lk-folder .fr em{font-style:normal;font-size:12px;color:var(--ink-2)}
 /* history + portrait + arrange */
-.lk-day{font:650 13px inherit;font-family:inherit;color:var(--ink-2);margin:20px 0 6px}
+.lk-day{font-weight:650;font-size:13px;font-family:inherit;color:var(--ink-2);margin:20px 0 6px}
 .lk-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:6px 0;border:0;background:none;color:var(--ink);font-family:inherit;text-align:left;cursor:pointer}
 .lk-row img{width:46px;height:46px;border-radius:9px;object-fit:cover;background:var(--s2)}
 .lk-row b{display:block;font-size:14.5px}.lk-row span{font-size:12.5px;color:var(--ink-2)}.lk-row time{margin-left:auto;font-size:12px;color:var(--ink-2)}
